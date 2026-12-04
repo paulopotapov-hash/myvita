@@ -175,7 +175,10 @@ describe('PatientDashboard', () => {
     expect(links[1]).toHaveTextContent('2 mensagens novas')
     expect(links[0]).not.toHaveTextContent('novas')
     expect(links[1]).toHaveAttribute('href', '/patient/mensagens/c1')
-    expect(within(card).getByRole('link', { name: 'Ver todas' })).toHaveAttribute('href', '/patient/mensagens')
+    const all = within(card).getByRole('link', { name: 'Ver todas' })
+    expect(all).toHaveAttribute('href', '/patient/mensagens')
+    // "Ver todas" closes the card, after the conversations.
+    expect(links[1].compareDocumentPosition(all) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('marks unopened results as new and links to each one', async () => {
