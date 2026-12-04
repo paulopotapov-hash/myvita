@@ -8,9 +8,18 @@ from app.core.audit import record_access, record_denied_access
 from app.core.database import get_db
 from app.core.partial_dates import format_partial_date
 from app.core.security import get_current_user
-from app.models import AuditAction, Medication, MedicationStatus, User, UserRole
+from app.models import AuditAction, Clinic, Medication, MedicationStatus, Patient, Staff, User, UserRole
+from app.models.clinical_history import HistoryOrigin
 from app.modules.clinical_results.service import _staff_names as staff_names
 from app.modules.medications import service
+from app.modules.medications.prescription_pdf import (
+    NOT_A_PRESCRIPTION,
+    ClinicInfo,
+    PatientInfo,
+    Prescriber,
+    filename,
+    render_prescription_pdf,
+)
 from app.modules.medications.schemas import (
     MedicationConfirmRequest,
     MedicationCreateRequest,
@@ -136,6 +145,52 @@ def detail(
         _audit_and_raise(request, user, medication_id, exc)
     _audit(request, user, AuditAction.MEDICATION_VIEWED, medication)
     return _for_audience(medication, user, _names_of(db, medication))
+
+
+@router.get("/medications/{medication_id}/prescription.pdf", response_class=Response)
+def prescription_pdf(
+    medication_id: uuid.UUID,
+    request: Request,
+    view: bool = Query(False, description="Show it in the app (inline) instead of downloading it."),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> Response:
+    """The prescription as a formal A4 document, for the patient and the care team."""
+    try:
+        medication = service.get_medication(db, medication_id, user)
+    except HTTPException as exc:
+        _audit_and_raise(request, user, medication_id, exc)
+    if medication.origin != HistoryOrigin.PROFESSIONAL or medication.prescribed_by_staff_id is None:
+        raise HTTPException(status_code=409, detail=NOT_A_PRESCRIPTION)
+    clinic = db.get(Clinic, medication.clinic_id)
+    patient = db.get(Patient, medication.patient_id)
+    patient_user = db.get(User, patient.user_id) if patient is not None else None
+    staff = db.get(Staff, medication.prescribed_by_staff_id)
+    staff_user = db.get(User, staff.user_id) if staff is not None else None
+    body = render_prescription_pdf(
+        medication,
+        ClinicInfo(clinic.name, clinic.address, clinic.phone, clinic.nif) if clinic else ClinicInfo("", None, None, None),
+        PatientInfo(
+            patient_user.full_name if patient_user else "",
+            patient.birth_date if patient else None,
+            patient.national_health_number if patient else None,
+        ),
+        Prescriber(
+            staff_user.full_name if staff_user else "Profissional de saúde",
+            staff.specialty if staff else None,
+            staff.license_number if staff else None,
+        ),
+    )
+    record_access(
+        request, user, AuditAction.MEDICATION_VIEWED, "medication", medication.id,
+        metadata={"patient_id": medication.patient_id, "format": "view" if view else "pdf"},
+    )
+    disposition = "inline" if view else "attachment"
+    return Response(
+        content=body,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'{disposition}; filename="{filename(medication)}"', "Cache-Control": "no-store"},
+    )
 
 
 @router.patch("/medications/{medication_id}", response_model=MedicationOut)

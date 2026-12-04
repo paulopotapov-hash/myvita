@@ -24,6 +24,10 @@ export const medicationsService = {
     api.post<MedicationPublic>(`/api/v1/medications/${medicationId}/confirm`, completion),
   hide: (medicationId: string, reason: string) => api.post<MedicationPublic>(`/api/v1/medications/${medicationId}/hide`, { reason }),
   show: (medicationId: string) => api.post<MedicationPublic>(`/api/v1/medications/${medicationId}/show`),
+  /** A professional's prescription as a formal PDF, shown in the app (audited as a view). */
+  prescription: (medicationId: string, signal?: AbortSignal) =>
+    api.getBlob(`/api/v1/medications/${medicationId}/prescription.pdf?view=true`, signal),
+  downloadPrescription: (medicationId: string) => api.getBlob(`/api/v1/medications/${medicationId}/prescription.pdf`),
   remove: (medicationId: string, reason?: string) =>
     api.post<MedicationView>(`/api/v1/medications/${medicationId}/delete`, reason ? { reason } : {}),
 }

@@ -42,7 +42,7 @@ export function navigationFor(user: Pick<UserPublic, 'role' | 'staff_role'>): Na
         { to: '/patient/consultas', label: 'Consultas', icon: 'calendar', pageTitle: 'As minhas consultas' },
         { to: '/patient/mensagens', label: 'Mensagens', icon: 'chat', badge: 'messages' },
         { to: '/patient/resultados', label: 'Resultados', icon: 'results', pageTitle: 'Os meus resultados' },
-        { to: '/patient/medicacao', label: 'Medicação', icon: 'pill', pageTitle: 'A minha medicação' },
+        { to: '/patient/prescricoes', label: 'Prescrições', icon: 'pill', pageTitle: 'As minhas prescrições' },
         { to: '/patient/documentos', label: 'Documentos', icon: 'document', pageTitle: 'Os meus documentos' },
         { to: '/patient/saude', label: 'Dados clínicos', icon: 'clipboard', pageTitle: 'Ficha clínica' },
         { to: '/patient/consentimentos', label: 'Consentimentos', icon: 'check', pageTitle: 'Os meus consentimentos' },

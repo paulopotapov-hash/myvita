@@ -13,7 +13,7 @@ DEMO only: refuses unless LOCAL_DEMO_MODE and the database is the DEMO fixture.
 
 import io
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -21,94 +21,13 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models import Clinic, Document, Patient, User
-from app.modules.clinical_results.report_pdf import (
-    BRAND,
-    INK,
-    LEFT,
-    LINE,
-    MUTED,
-    RIGHT,
-    SOFT,
-    TOP,
-    _Writer,
-    wrap,
-)
+from app.core.pdf_sheet import Sheet
+from app.modules.clinical_results.report_pdf import MUTED
 from app.modules.documents.storage import LocalDocumentStorage
 from dev_only.fixture import is_demo_fixture
 
-ALERT = (0.745, 0.071, 0.235)
 ANA = "ana.ferreira@demo.example.com"
-
-
-class Sheet:
-    """One A4 page: clinic header, title, patient block, then content top to bottom."""
-
-    def __init__(self, clinic: str, service: str, title: str, number: str, issued: date) -> None:
-        self.pdf = _Writer()
-        self.pdf.new_page()
-        self.title = title
-        self.issued = issued
-        pdf = self.pdf
-        pdf.box(LEFT, TOP - 4, 22, 22, color=BRAND)
-        pdf.text(LEFT + 6.5, TOP + 2.5, "+", size=15, bold=True, color=(1, 1, 1))
-        pdf.text(LEFT + 30, TOP + 4, clinic, size=15, bold=True)
-        pdf.text(LEFT + 30, TOP - 9, service, size=9, color=MUTED)
-        pdf.text(RIGHT, TOP + 4, title.upper(), size=10.5, bold=True, color=BRAND, align="right")
-        pdf.text(RIGHT, TOP - 9, f"N.º {number}", size=9, align="right")
-        pdf.text(RIGHT, TOP - 21, f"Emitido em {issued:%d/%m/%Y}", size=8, color=MUTED, align="right")
-        pdf.line(LEFT, TOP - 32, RIGHT, TOP - 32, width=1.4, color=BRAND)
-        self.y = TOP - 44
-
-    def patient(self, cells: list[tuple[str, str]]) -> None:
-        """Up to four label/value pairs in a grey box, two columns."""
-        rows = (len(cells) + 1) // 2
-        height = 24 * rows + 8
-        self.pdf.box(LEFT, self.y - height, RIGHT - LEFT, height)
-        for index, (label, value) in enumerate(cells):
-            x = LEFT + 12 + (index % 2) * 250
-            y = self.y - 14 - (index // 2) * 24
-            self.pdf.text(x, y, label.upper(), size=6.5, bold=True, color=MUTED)
-            self.pdf.text(x, y - 11, value, size=10, bold=True)
-        self.y -= height + 24
-
-    def heading(self, text: str) -> None:
-        self.pdf.text(LEFT, self.y, text, size=11, bold=True)
-        self.y -= 17
-
-    def paragraph(self, text: str, size: float = 9.5, color=INK) -> None:
-        for line in wrap(text, size, RIGHT - LEFT):
-            self.pdf.text(LEFT, self.y, line, size=size, color=color)
-            self.y -= size + 4.5
-        self.y -= 4
-
-    def table(self, columns: list[tuple[float, str]], rows: list[list[str]], flags: dict[int, int] | None = None) -> None:
-        """columns: (x offset from LEFT, header); flags: row index -> column drawn in red."""
-        self.pdf.box(LEFT, self.y - 5, RIGHT - LEFT, 17)
-        for x, label in columns:
-            self.pdf.text(LEFT + x, self.y, label.upper(), size=7, bold=True, color=MUTED)
-        self.y -= 21
-        for index, row in enumerate(rows):
-            for column, ((x, _), value) in enumerate(zip(columns, row, strict=True)):
-                red = flags is not None and flags.get(index) == column
-                self.pdf.text(LEFT + x, self.y, value, size=9.5, bold=column == 0 or red, color=ALERT if red else INK)
-            self.pdf.line(LEFT, self.y - 7, RIGHT, self.y - 7, color=LINE)
-            self.y -= 20
-        self.y -= 6
-
-    def signature(self, who: str, role: str, when: date) -> None:
-        self.y -= 18
-        x = RIGHT - 200
-        self.pdf.text(x, self.y, who, size=10, bold=True)
-        self.pdf.text(x, self.y - 12, role, size=8.5, color=MUTED)
-        self.pdf.text(x, self.y - 23, f"Validado eletronicamente em {when:%d/%m/%Y}", size=8, color=MUTED)
-
-    def bytes(self, clinic: str) -> bytes:
-        pdf = self.pdf
-        pdf.line(LEFT, 76, RIGHT, 76)
-        pdf.text(LEFT, 62, f"Documento emitido eletronicamente por {clinic} na plataforma myVita.", size=7.5, color=MUTED)
-        pdf.text(LEFT, 51, "Dados fictícios de demonstração.", size=7.5, color=MUTED)
-        pdf.text(RIGHT, 62, "Página 1 de 1", size=7.5, color=MUTED, align="right")
-        return pdf.render(self.title, datetime.combine(self.issued, datetime.min.time()))
+DEMO_NOTE = ["Dados fictícios de demonstração."]
 
 
 def _who(name: str, birth: date | None, extra: list[tuple[str, str]]) -> list[tuple[str, str]]:
@@ -135,8 +54,8 @@ def vaccines(clinic: str, name: str, birth: date | None) -> bytes:
     )
     sheet.heading("Próximas vacinas recomendadas")
     sheet.paragraph("Gripe sazonal 2026/27: a partir de outubro de 2026. Tétano e difteria (Td): reforço em 2031.")
-    sheet.signature("Dr. Miguel Santos", "Medicina Geral e Familiar", date(2026, 12, 1))
-    return sheet.bytes(clinic)
+    sheet.signature("Dr. Miguel Santos", ["Medicina Geral e Familiar"], date(2026, 12, 1))
+    return sheet.bytes(DEMO_NOTE)
 
 
 def thyroid(clinic: str, name: str, birth: date | None) -> bytes:
@@ -163,8 +82,8 @@ def thyroid(clinic: str, name: str, birth: date | None) -> bytes:
     )
     sheet.heading("Conclusão")
     sheet.paragraph("Tiroide de dimensões normais, ecoestrutura ligeiramente heterogénea, compatível com tiroidite. Sem nódulos.")
-    sheet.signature("Dra. Marta Lopes", "Imagiologia", date(2026, 6, 18))
-    return sheet.bytes(clinic)
+    sheet.signature("Dra. Marta Lopes", ["Imagiologia"], date(2026, 6, 18))
+    return sheet.bytes(DEMO_NOTE)
 
 
 def blood(clinic: str, name: str, birth: date | None) -> bytes:
@@ -185,8 +104,8 @@ def blood(clinic: str, name: str, birth: date | None) -> bytes:
     sheet.heading("Observações")
     sheet.paragraph("Vitamina D abaixo do intervalo de referência: considerar suplementação e repetir em 3 meses. "
                     "Função tiroideia controlada com a dose atual de levotiroxina.")
-    sheet.signature("Dr. Miguel Santos", "Medicina Geral e Familiar", date(2026, 11, 4))
-    return sheet.bytes(clinic)
+    sheet.signature("Dr. Miguel Santos", ["Medicina Geral e Familiar"], date(2026, 11, 4))
+    return sheet.bytes(DEMO_NOTE)
 
 
 DOCUMENTS: dict[str, Callable[[str, str, date | None], bytes]] = {

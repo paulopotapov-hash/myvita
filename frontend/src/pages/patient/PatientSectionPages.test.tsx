@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -83,6 +84,12 @@ vi.mock('../../hooks/useDocuments', () => ({
   useDownloadDocument: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 
+vi.mock('../../services/medications', () => ({
+  medicationsService: {
+    prescription: vi.fn(async () => ({ blob: new Blob(['%PDF-1.4'], { type: 'application/pdf' }), filename: null })),
+    downloadPrescription: vi.fn(),
+  },
+}))
 vi.mock('../../hooks/useConsents', () => ({
   usePatientConsents: (patientId: string) => {
     h.requested.push(`consents:${patientId}`)
@@ -101,7 +108,7 @@ vi.mock('../../hooks/useConsents', () => ({
 }))
 
 function renderAt(element: React.ReactElement, path = '/patient') {
-  return render(<MemoryRouter initialEntries={[path]}>{element}</MemoryRouter>)
+  return render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={[path]}>{element}</MemoryRouter></QueryClientProvider>)
 }
 
 const medication = (id: string, name: string, status: 'active' | 'completed', canEdit = false) => ({
@@ -165,18 +172,28 @@ describe('Os meus documentos', () => {
   })
 })
 
-describe('A minha medicação', () => {
+describe('As minhas prescrições', () => {
   it("lets the patient declare medication, change only their unconfirmed declarations and never a professional's", async () => {
     h.medications = [medication('m1', 'Paracetamol', 'active'), medication('m2', 'Ibuprofeno', 'active', true)]
     const user = userEvent.setup()
-    renderAt(<PatientMedicationPage />, '/patient/medicacao')
-    expect(screen.getByRole('heading', { level: 1, name: 'A minha medicação' })).toBeInTheDocument()
+    URL.createObjectURL = vi.fn(() => 'blob:prescricao')
+    URL.revokeObjectURL = vi.fn()
+    renderAt(<PatientMedicationPage />, '/patient/prescricoes')
+    expect(screen.getByRole('heading', { level: 1, name: 'As minhas prescrições' })).toBeInTheDocument()
 
+    // A prescription can only be read, with its formal document; a declaration has none.
     const prescribed = screen.getByText(/Paracetamol/).closest('li') as HTMLElement
     expect(prescribed).not.toHaveTextContent('Declarado pelo paciente')
-    expect(within(prescribed).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(prescribed).getAllByRole('button').map((button) => button.textContent)).toEqual(['Ver prescrição'])
+    await user.click(within(prescribed).getByRole('button', { name: 'Ver prescrição' }))
+    const sheet = screen.getByRole('dialog', { name: 'Prescrição: Paracetamol' })
+    expect(await within(sheet).findByTitle('Prescrição: Paracetamol')).toHaveAttribute('src', 'blob:prescricao#navpanes=0&view=FitH')
+    expect(within(sheet).getByRole('button', { name: 'Transferir' })).toBeInTheDocument()
+    await user.click(within(sheet).getByRole('button', { name: 'Fechar' }))
+
     const declared = screen.getByText(/Ibuprofeno/).closest('li') as HTMLElement
     expect(declared).toHaveTextContent('Declarado pelo paciente')
+    expect(within(declared).queryByRole('button', { name: 'Ver prescrição' })).not.toBeInTheDocument()
     expect(within(declared).getByRole('button', { name: 'Editar' })).toBeInTheDocument()
     expect(within(declared).getByRole('button', { name: 'Apagar' })).toBeInTheDocument()
 

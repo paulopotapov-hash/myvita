@@ -5,7 +5,7 @@ import { useMedications } from '../../../hooks/useClinicalData'
 
 const SHOWN = 2
 
-/** The active medication, as in "A minha medicação": name, dose and how often. */
+/** The active medication, as in "As minhas prescrições": name, dose and how often. */
 export function TreatmentCard({ patientId }: { patientId: string }) {
   const medications = useMedications(patientId)
   const active = (medications.data?.items ?? []).filter((medication) => medication.status === 'active')
@@ -13,7 +13,7 @@ export function TreatmentCard({ patientId }: { patientId: string }) {
     <DashboardCard
       id="home-treatment"
       title="Tratamento"
-      action={{ label: active.length > SHOWN ? `Ver medicação (${active.length})` : 'Ver medicação', to: '/patient/medicacao' }}
+      action={{ label: active.length > SHOWN ? `Ver prescrições (${active.length})` : 'Ver prescrições', to: '/patient/prescricoes' }}
       className="h-full"
     >
       {medications.isLoading && <CardNote>A carregar medicação…</CardNote>}
@@ -26,7 +26,7 @@ export function TreatmentCard({ patientId }: { patientId: string }) {
             return (
               <li key={medication.id}>
                 <Link
-                  to="/patient/medicacao"
+                  to="/patient/prescricoes"
                   className="flex items-center gap-3 rounded-xl bg-gradient-to-r from-teal-600 to-teal-500 px-3 py-1.5 text-white shadow-sm hover:from-teal-700 hover:to-teal-600"
                 >
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/20" aria-hidden="true">

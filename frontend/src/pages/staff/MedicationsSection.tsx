@@ -32,6 +32,7 @@ import { declaredMedicationFormSchema, medicationFormSchema, zodErrorsToRecord }
 import type { MedicationFormValues } from '../../lib/validation'
 import type { MedicationFields, MedicationStatus, MedicationView } from '../../types/api'
 import { useFocusFirstInvalid } from '../../hooks/useFocusFirstInvalid'
+import { PrescriptionButton } from '../../components/PrescriptionViewer'
 
 const FORM_FIELDS = ['name', 'dosage', 'route', 'frequency', 'instructions', 'start_date', 'end_date'] as const
 
@@ -63,13 +64,15 @@ interface Props {
   canWrite: boolean
   /** The patient's own page: declare medication and change their unconfirmed declarations. */
   canDeclare?: boolean
+  /** The section's heading (the patient's page calls it "Prescrições e medicação"). */
+  title?: string
 }
 
 /**
  * Medication of one patient, current first ("sem fim = atual") then the history.
  * Each item shows whether a professional confirmed it or the patient declared it.
  */
-export function MedicationsSection({ patientId, canWrite, canDeclare = false }: Props) {
+export function MedicationsSection({ patientId, canWrite, canDeclare = false, title = 'Medicação' }: Props) {
   const medications = useMedications(patientId)
   const create = useCreateMedication(patientId)
   const update = useUpdateMedication(patientId)
@@ -218,6 +221,7 @@ export function MedicationsSection({ patientId, canWrite, canDeclare = false }: 
             {medication.prescribed_by && ` · Prescrito por ${medication.prescribed_by}`}
           </p>
           {medication.instructions && <p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">{medication.instructions}</p>}
+          {medication.origin === 'professional' && <div className="mt-2"><PrescriptionButton medication={medication} /></div>}
           {medication.view === 'staff' && medication.hidden && medication.hidden_reason && (
             <p className="mt-1 text-sm text-slate-600">Motivo para ocultar: {medication.hidden_reason}</p>
           )}
@@ -254,7 +258,7 @@ export function MedicationsSection({ patientId, canWrite, canDeclare = false }: 
 
   return (
     <section aria-labelledby="medications-title" className="flex flex-col">
-      <SectionHeader id="medications-title" title="Medicação" action={showForm && (
+      <SectionHeader id="medications-title" title={title} action={showForm && (
         <Button onClick={() => { resetForm(); setSuccess(''); setFormOpen(true) }}>{declaring ? 'Nova declaração' : 'Nova medicação'}</Button>
       )} />
       {showForm && (formOpen || editing !== null) && (

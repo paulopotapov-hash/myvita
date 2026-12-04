@@ -61,7 +61,9 @@ describe('patient area: one page per section', () => {
   it.each([
     ['/patient/consultas', 'As minhas consultas', 'As minhas consultas · myVita'],
     ['/patient/resultados', 'Os meus resultados', 'Os meus resultados · myVita'],
-    ['/patient/medicacao', 'A minha medicação', 'A minha medicação · myVita'],
+    ['/patient/prescricoes', 'As minhas prescrições', 'As minhas prescrições · myVita'],
+    // The old address still works.
+    ['/patient/medicacao', 'As minhas prescrições', 'As minhas prescrições · myVita'],
     ['/patient/documentos', 'Os meus documentos', 'Os meus documentos · myVita'],
     ['/patient/saude', 'Ficha clínica', 'Ficha clínica · myVita'],
     ['/patient/consentimentos', 'Os meus consentimentos', 'Os meus consentimentos · myVita'],
@@ -76,7 +78,7 @@ describe('patient area: one page per section', () => {
     await waitFor(() => expect(document.title).toBe(documentTitle))
   })
 
-  it('keeps the page in sync with the URL when navigating between sections (Consentimentos → Resultados → Medicação)', async () => {
+  it('keeps the page in sync with the URL when navigating between sections (Consentimentos → Resultados → Prescrições)', async () => {
     const user = userEvent.setup()
     renderAt('/patient/consentimentos')
     expect(await screen.findByRole('heading', { level: 1, name: 'Os meus consentimentos' })).toBeInTheDocument()
@@ -90,8 +92,9 @@ describe('patient area: one page per section', () => {
     await waitFor(() => expect(document.title).toBe('Os meus resultados · myVita'))
 
     await user.click(screen.getByRole('button', { name: 'Menu de navegação' }))
-    await user.click(within(screen.getByRole('dialog', { name: 'Menu' })).getByRole('link', { name: 'Medicação' }))
-    expect(await screen.findByRole('heading', { level: 1, name: 'A minha medicação' })).toBeInTheDocument()
+    await user.click(within(screen.getByRole('dialog', { name: 'Menu' })).getByRole('link', { name: 'Prescrições' }))
+    expect(screen.getByTestId('location')).toHaveTextContent('/patient/prescricoes')
+    expect(await screen.findByRole('heading', { level: 1, name: 'As minhas prescrições' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Os meus resultados' })).not.toBeInTheDocument()
   })
 

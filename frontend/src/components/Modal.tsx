@@ -7,6 +7,8 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 interface Props {
   /** id of the element that names the dialog (its heading). */
   drawer?: boolean
+  /** A wider sheet, for a document (a PDF) rather than a form. */
+  wide?: boolean
   titleId: string
   onClose: () => void
   children: ReactNode
@@ -16,7 +18,7 @@ interface Props {
  * Modal dialog: moves focus in, keeps Tab inside, closes on Escape, restores
  * focus to whatever opened it and stops the page behind from scrolling.
  */
-export function Modal({ titleId, onClose, children, drawer }: Props) {
+export function Modal({ titleId, onClose, children, drawer, wide = false }: Props) {
   const panelRef = useRef<HTMLElement>(null)
   const onCloseRef = useRef(onClose)
   useEffect(() => {
@@ -77,7 +79,7 @@ export function Modal({ titleId, onClose, children, drawer }: Props) {
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={'max-h-full w-full max-w-lg overflow-y-auto bg-white p-7 shadow-2xl outline-none ' + (drawer ? 'animate-sheet-in h-full' : 'animate-bubble-in rounded-2xl')}
+        className={'max-h-full w-full ' + (wide ? 'max-w-3xl' : 'max-w-lg') + ' overflow-y-auto bg-white p-7 shadow-2xl outline-none ' + (drawer ? 'animate-sheet-in h-full' : 'animate-bubble-in rounded-2xl')}
       >
         {children}
       </section>

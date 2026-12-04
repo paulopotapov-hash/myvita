@@ -15,6 +15,7 @@ import { formatDate } from '../../lib/formatDate'
 import { formatPartialDate } from '../../lib/partialDate'
 import type { AllergySeverity, ClinicalHistoryEntry, HistoryCategory, MedicationView } from '../../types/api'
 import { PatientSectionPage } from './PatientSectionPage'
+import { PrescriptionButton } from '../../components/PrescriptionViewer'
 
 function ageToday(birth: string): number {
   const [year, month, day] = birth.split('-').map(Number)
@@ -54,7 +55,7 @@ function MedicationLink() {
   return (
     <section aria-labelledby="history-medication" className="rounded-2xl bg-white p-5">
       <h2 id="history-medication" className="text-base font-semibold text-slate-900">Medicação</h2>
-      <Link to="/patient/medicacao" className="text-sm font-medium text-teal-700 hover:underline">Declarar ou alterar medicação</Link>
+      <Link to="/patient/prescricoes" className="text-sm font-medium text-teal-700 hover:underline">Declarar ou alterar medicação</Link>
     </section>
   )
 }
@@ -205,7 +206,7 @@ function Prescriptions({ patientId }: { patientId: string }) {
     <section aria-labelledby="record-prescriptions" className="flex flex-col gap-2">
       <div className="flex items-end justify-between gap-2 border-b border-slate-200 pb-1.5">
         <h2 id="record-prescriptions" className="text-xs font-bold uppercase tracking-wide text-slate-500">Medicação e prescrições</h2>
-        <Link to="/patient/medicacao" className="text-xs font-semibold text-teal-700 hover:underline">Ver medicação</Link>
+        <Link to="/patient/prescricoes" className="text-xs font-semibold text-teal-700 hover:underline">Ver prescrições</Link>
       </div>
       {medications.isLoading && <LoadingSpinner />}
       {medications.isError && <ErrorState message={toUserMessage(medications.error)} onRetry={() => medications.refetch()} />}
@@ -249,7 +250,14 @@ function MedicationTable({ caption, items }: { caption: string; items: Medicatio
                 {item.end_date && <span className="block text-xs text-slate-500">até {formatDate(item.end_date)}</span>}
               </td>
               <td className="py-2 text-slate-700">
-                {item.prescribed_by ?? <Tag tone="slate">{item.confirmed ? 'Confirmado' : 'Declarado'}</Tag>}
+                {item.origin === 'professional' ? (
+                  <span className="flex flex-col items-start gap-0.5">
+                    {item.prescribed_by ?? 'Equipa clínica'}
+                    <PrescriptionButton medication={item} compact />
+                  </span>
+                ) : (
+                  <Tag tone="slate">{item.confirmed ? 'Confirmado' : 'Declarado'}</Tag>
+                )}
               </td>
             </tr>
           ))}

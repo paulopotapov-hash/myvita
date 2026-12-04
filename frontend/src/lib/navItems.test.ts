@@ -9,12 +9,12 @@ describe('navigationFor', () => {
   it('gives the patient their own sections and account links', () => {
     const navigation = navigationFor({ role: 'patient', staff_role: null })
     expect(navigation.items.map((item) => item.label)).toEqual([
-      'Início', 'Consultas', 'Mensagens', 'Resultados', 'Medicação', 'Documentos', 'Dados clínicos', 'Consentimentos', 'Notificações',
+      'Início', 'Consultas', 'Mensagens', 'Resultados', 'Prescrições', 'Documentos', 'Dados clínicos', 'Consentimentos', 'Notificações',
     ])
     expect(navigation.items.every((item) => item.to.startsWith('/patient'))).toBe(true)
     expect(navigation.account).toEqual({ profile: '/patient/perfil', security: '/patient/seguranca' })
     expect(navigation.items.map((item) => item.pageTitle ?? item.label)).toEqual([
-      'Início', 'As minhas consultas', 'Mensagens', 'Os meus resultados', 'A minha medicação', 'Os meus documentos', 'Ficha clínica', 'Os meus consentimentos', 'Notificações',
+      'Início', 'As minhas consultas', 'Mensagens', 'Os meus resultados', 'As minhas prescrições', 'Os meus documentos', 'Ficha clínica', 'Os meus consentimentos', 'Notificações',
     ])
   })
 

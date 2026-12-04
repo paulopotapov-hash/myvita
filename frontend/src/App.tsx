@@ -143,7 +143,8 @@ export default function App() {
         <Route path="saude" element={<HealthSummaryPage />} />
         <Route path="documentos" element={<PatientDocumentsPage />} />
         <Route path="resultados" element={<PatientResultsPage />} />
-        <Route path="medicacao" element={<PatientMedicationPage />} />
+        <Route path="prescricoes" element={<PatientMedicationPage />} />
+        <Route path="medicacao" element={<Navigate to="/patient/prescricoes" replace />} />
         <Route path="registos" element={<LegacyRecordsRedirect />} />
         <Route path="notificacoes" element={<NotificationsPage />} />
         <Route path="mensagens" element={<MessagesInboxPage />} />
