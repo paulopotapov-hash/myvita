@@ -242,7 +242,24 @@ def clear_session_cookie(response: Response) -> None:
     response.delete_cookie(key=settings.CSRF_COOKIE_NAME, path="/")
 
 
-def _authenticate_session(request: Request, session_token: str | None, db: Session) -> User:
+SESSION_LOCKED_HEADER = "X-Session-Locked"
+SESSION_LOCKED_STATUS = 423  # Locked
+
+
+def session_is_locked(db: Session, user: User, token_issued_at: int) -> bool:
+    from app.models import SessionLock
+
+    return (
+        db.query(SessionLock.user_id)
+        .filter(SessionLock.user_id == user.id, SessionLock.token_issued_at == token_issued_at)
+        .first()
+        is not None
+    )
+
+
+def _authenticate_session(
+    request: Request, session_token: str | None, db: Session, *, allow_locked: bool = False
+) -> User:
     """
     Resolves the authenticated user from the httpOnly session cookie.
     Rejects the request if the token is missing, invalid, expired,
@@ -284,6 +301,16 @@ def _authenticate_session(request: Request, session_token: str | None, db: Sessi
         _enforce_csrf(request, user)
 
     request.state.session_mfa_verified = payload.get("mfa") is True
+    request.state.session_issued_at = int(payload["iat"])
+    locked = session_is_locked(db, user, request.state.session_issued_at)
+    request.state.session_locked = locked
+    if locked and not allow_locked:
+        # Not a revocation: the session resumes after re-authentication (POST /auth/unlock).
+        raise HTTPException(
+            status_code=SESSION_LOCKED_STATUS,
+            detail="Sessão bloqueada. Confirma a tua identidade para continuar.",
+            headers={SESSION_LOCKED_HEADER: "1"},
+        )
     return user
 
 
@@ -331,6 +358,19 @@ def get_current_user_allow_pending(
     enrolment.
     """
     return _authenticate_session(request, session_token, db)
+
+
+def get_current_user_allow_locked(
+    request: Request,
+    session_token: str | None = Cookie(default=None, alias=settings.COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> User:
+    """Authenticated user even while the session is locked (or an obligation is pending).
+
+    Only for /auth/me, /auth/lock, /auth/unlock, /auth/logout and the session policy:
+    nothing clinical or administrative may depend on this.
+    """
+    return _authenticate_session(request, session_token, db, allow_locked=True)
 
 
 def get_current_user(

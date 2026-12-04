@@ -1,4 +1,5 @@
 import uuid
+from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy.orm import Session
@@ -7,7 +8,17 @@ from app.core.audit import audit_denials, client_ip, record_audit_event
 from app.core.clinical_access import ClinicalAction, clinical_access, has_role_action, staff_profile
 from app.core.database import get_db
 from app.core.security import get_current_clinic_id, get_current_user, require_roles
-from app.models import Appointment, AuditAction, AuditResult, Patient, Staff, StaffRole, User, UserRole
+from app.models import (
+    Appointment,
+    AppointmentStatus,
+    AuditAction,
+    AuditResult,
+    Patient,
+    Staff,
+    StaffRole,
+    User,
+    UserRole,
+)
 from app.modules.appointments.schemas import (
     AppointmentCreateRequest,
     AppointmentOut,
@@ -16,6 +27,7 @@ from app.modules.appointments.schemas import (
     AppointmentUpdateRequest,
 )
 from app.modules.appointments.service import (
+    AppointmentFilters,
     cancel_appointment,
     create_appointment,
     get_appointment_for_clinic,
@@ -24,6 +36,7 @@ from app.modules.appointments.service import (
 )
 from app.modules.appointments.views import patient_views
 from app.modules.scheduling.audit import audit_auto_assignment, audit_released_assignment
+from app.modules.scheduling.availability import MAX_RANGE_DAYS
 
 router = APIRouter()
 
@@ -48,12 +61,32 @@ def _for_audience(
 ) -> list[AppointmentPublic | AppointmentPatientView]:
     """Explicit per-audience schemas: patients get the professional's display name, never ids."""
     if user.role != UserRole.PATIENT:
-        return [_public(appointment, user, db, may_read_reason=may_read_reason) for appointment in appointments]
+        names = _display_names(db, appointments)
+        return [_public(appointment, user, db, may_read_reason=may_read_reason, names=names) for appointment in appointments]
     return list(patient_views(db, appointments))
 
 
+def _display_names(
+    db: Session, appointments: list[Appointment]
+) -> tuple[dict[uuid.UUID, str], dict[uuid.UUID, str]]:
+    """Patient and professional display names for a page of appointments, in two queries.
+
+    Only for rows the caller is already allowed to list; the names add no access."""
+    patient_ids = {appointment.patient_id for appointment in appointments}
+    patients: dict[uuid.UUID, str] = {}
+    if patient_ids:
+        rows = db.query(Patient.id, User.full_name).join(User, User.id == Patient.user_id).filter(Patient.id.in_(patient_ids)).all()
+        patients = {patient_id: name for patient_id, name in rows}
+    return patients, _staff_names(db, {appointment.staff_id for appointment in appointments})
+
+
 def _public(
-    appointment: Appointment, user: User, db: Session, *, may_read_reason: bool | None = None
+    appointment: Appointment,
+    user: User,
+    db: Session,
+    *,
+    may_read_reason: bool | None = None,
+    names: tuple[dict[uuid.UUID, str], dict[uuid.UUID, str]] | None = None,
 ) -> AppointmentPublic:
     if may_read_reason is None:
         staff = staff_profile(db, user)
@@ -62,6 +95,9 @@ def _public(
             and has_role_action(staff.staff_role, ClinicalAction.VIEW_APPOINTMENT_REASON)
             and _has_assignment(db, appointment.patient_id, staff.id, user.clinic_id)
         )
+    if names is None:
+        # Single-row responses (create, update, cancel, detail) carry the same names as list rows.
+        names = _display_names(db, [appointment])
     return AppointmentPublic(
         id=appointment.id,
         clinic_id=appointment.clinic_id,
@@ -72,6 +108,8 @@ def _public(
         status=appointment.status,
         reason=appointment.reason if may_read_reason else None,
         patient_confirmed_at=appointment.patient_confirmed_at,
+        patient_name=names[0].get(appointment.patient_id),
+        staff_name=names[1].get(appointment.staff_id),
     )
 
 
@@ -166,6 +204,12 @@ def list_mine(
     response: Response,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=100),
+    day_from: date | None = Query(default=None, alias="from", description="Clinic-local day, inclusive; requires `to`"),
+    day_to: date | None = Query(default=None, alias="to", description="Clinic-local day, inclusive; requires `from`"),
+    staff_id: uuid.UUID | None = Query(default=None),
+    patient_id: uuid.UUID | None = Query(default=None, description="Narrows the caller's own scope to one patient"),
+    status_filter: list[AppointmentStatus] | None = Query(default=None, alias="status"),
+    search: str | None = Query(default=None, min_length=1, max_length=100, description="Patient name substring"),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> list[AppointmentPublic | AppointmentPatientView]:
@@ -173,9 +217,30 @@ def list_mine(
     Patients get their own appointments; clinic admins and administrative staff
     every appointment in their own clinic; clinicians only their care team's.
     Scoping happens entirely server-side based on the authenticated session —
-    see service.list_appointments_for_user. Total in `X-Total-Count`.
+    see service.list_appointments_for_user. The optional filters (day range,
+    professional, status, patient name) only narrow that scoped list; they can
+    never reveal another clinic's or another care team's appointments.
+    Total in `X-Total-Count`.
     """
-    appointments, total = list_appointments_for_user(db, user, offset=(page - 1) * page_size, limit=page_size)
+    if (day_from is None) != (day_to is None):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Indica o início e o fim do intervalo.")
+    if day_from is not None and day_to is not None and (day_to < day_from or (day_to - day_from).days >= MAX_RANGE_DAYS):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Escolhe um intervalo de 1 a {MAX_RANGE_DAYS} dias."
+        )
+    if search is not None and not search.strip():
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Pesquisa vazia.")
+    filters = AppointmentFilters(
+        day_from=day_from,
+        day_to=day_to,
+        staff_id=staff_id,
+        patient_id=patient_id,
+        statuses=tuple(status_filter or ()),
+        search=search.strip() if search else None,
+    )
+    appointments, total = list_appointments_for_user(
+        db, user, offset=(page - 1) * page_size, limit=page_size, filters=filters
+    )
     response.headers["X-Total-Count"] = str(total)
     # Clinical access log: who looked at appointment data, and whose.
     # One row per request (not per appointment) — the "resource" for this

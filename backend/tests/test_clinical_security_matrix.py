@@ -566,7 +566,8 @@ def test_notification_scoping_ignores_rows_whose_clinic_does_not_match_the_user(
 
 def test_audit_trail_is_not_exposed_and_does_not_leak_across_tenants(client: TestClient, world: World):
     paths = app.openapi()["paths"]
-    assert not [path for path in paths if "audit" in path.lower()]
+    # Read-only, clinic-administrator-only, own clinic only (tests/test_audit_events_api.py).
+    assert {path for path in paths if "audit" in path.lower()} == {"/api/v1/audit-events", "/api/v1/audit-events/export", "/api/v1/audit-events/alerts"}
 
     for role in ("doctor", "patient", "clinic_admin"):
         world.b.act(client, role)

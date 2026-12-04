@@ -4,15 +4,17 @@ import { Button } from '../../../components/Button'
 import { ChatComposer } from '../../../components/chat/ChatComposer'
 import { ChatHeader } from '../../../components/chat/ChatHeader'
 import { DateSeparator } from '../../../components/chat/DateSeparator'
-import { MessageBubble } from '../../../components/chat/MessageBubble'
+import { CHAT_BACKGROUND, MessageBubble } from '../../../components/chat/MessageBubble'
 import { EmptyState } from '../../../components/EmptyState'
 import { ErrorState } from '../../../components/ErrorState'
 import { LoadingSpinner } from '../../../components/LoadingSpinner'
 import { useConversationMessages, useMarkConversationRead } from '../../../hooks/useMessages'
+import { useSession } from '../../../hooks/useSession'
 import { ApiError } from '../../../lib/apiClient'
 import { dayKey, daySeparatorLabel } from '../../../lib/chatFormat'
 import { toUserMessage } from '../../../lib/errorMessages'
 import { CLOSED_CONVERSATION_MESSAGE, INACTIVE_CONVERSATION_MESSAGE, patientStatusLabel } from '../../../lib/messaging'
+import { staffPhotoImageUrl } from '../../../services/staffPhotos'
 import type { ConversationStatus, MessagePublic } from '../../../types/api'
 
 const INBOX = '/patient/mensagens'
@@ -30,6 +32,7 @@ function sameAuthor(a: MessagePublic | undefined, b: MessagePublic | undefined):
 
 /** Patient conversation, chat style: day separators, bubbles, composer fixed at the bottom. */
 export function PatientConversation() {
+  const { user } = useSession()
   const { conversationId = '' } = useParams()
   const thread = useConversationMessages(conversationId)
   const markRead = useMarkConversationRead(conversationId)
@@ -92,16 +95,17 @@ export function PatientConversation() {
 
   const conversation = firstPage.conversation
   return (
-    <div className="mx-auto -my-6 flex min-h-[calc(100dvh-4rem)] w-full max-w-3xl flex-col">
+    <div className={`animate-slide-in -mx-4 -my-6 flex h-[calc(100dvh-3.5rem)] min-h-[28rem] flex-col md:-mx-8 lg:-mx-10 ${CHAT_BACKGROUND}`}>
       <ChatHeader
         backTo={INBOX}
         name={conversation.staff_name}
+        photoUrl={conversation.staff_photo_id ? staffPhotoImageUrl(conversation.staff_photo_id) : null}
         subtitle={`Equipa clínica · ${patientStatusLabel(conversation.status)}`}
         statusLabel={patientStatusLabel(conversation.status)}
         statusDescription={STATUS_DESCRIPTIONS[conversation.status]}
       />
 
-      <section aria-labelledby="messages-heading" className="flex flex-1 flex-col gap-3 py-4">
+      <section aria-labelledby="messages-heading" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3 sm:px-[6%] lg:px-[10%]">
         <h2 id="messages-heading" className="sr-only">Histórico de mensagens</h2>
         {thread.hasNextPage && (
           <div className="flex justify-center">
@@ -114,7 +118,7 @@ export function PatientConversation() {
         {messages.length === 0 ? (
           <EmptyState title="Ainda não há mensagens" description="A sua equipa clínica ainda não escreveu nesta conversa." />
         ) : (
-          <ol className="flex flex-col gap-1.5" aria-label="Mensagens">
+          <ol className="flex flex-col gap-1" aria-label="Mensagens">
             {messages.map((message, index) => {
               const previous = messages[index - 1]
               const next = messages[index + 1]
@@ -136,10 +140,10 @@ export function PatientConversation() {
       </section>
 
       {conversation.can_reply ? (
-        <ChatComposer conversationId={conversation.id} />
+        <ChatComposer conversationId={conversation.id} embedded patientId={user?.patient_id ?? null} />
       ) : (
         // Closed, or (M2) nobody on the care team could read a reply. The backend rejects replies too.
-        <p role="status" className="sticky bottom-0 -mx-4 border-t border-amber-200 bg-amber-50 p-4 text-base text-amber-900 md:-mx-8">
+        <p role="status" className="shrink-0 bg-[#f0f2f5] px-4 py-3 text-center text-base text-slate-600">
           {conversation.status === 'closed' ? CLOSED_CONVERSATION_MESSAGE : INACTIVE_CONVERSATION_MESSAGE}
         </p>
       )}

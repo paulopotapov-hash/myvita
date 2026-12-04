@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../lib/apiClient'
 import type { ClinicalHistoryEntry } from '../../types/api'
 import { ClinicalHistorySection } from './ClinicalHistorySection'
+import { chooseOption } from '../../test/chooseOption'
 
 const h = vi.hoisted(() => ({ entries: [] as unknown[], mutate: vi.fn() }))
 
@@ -42,7 +43,7 @@ describe('ClinicalHistorySection for doctors and nurses', () => {
     render(<ClinicalHistorySection patientId="p1" mode="staff" />)
     const conditions = screen.getByRole('region', { name: 'Doenças e problemas de saúde' })
     expect(conditions).toHaveTextContent('Resolvida · Início 2010 · Resolvida março 2015')
-    expect(conditions).toHaveTextContent('Confirmado pelo profissional')
+    expect(conditions).not.toHaveTextContent('Confirmado pelo profissional') // confirmed is the normal case: no badge
     expect(conditions).toHaveTextContent('Oculto ao paciente')
     expect(conditions).toHaveTextContent('Motivo para ocultar: Motivo sintético (Dra. Rita)')
     expect(within(conditions).getByRole('button', { name: 'Mostrar ao paciente' })).toBeInTheDocument()
@@ -62,7 +63,7 @@ describe('ClinicalHistorySection for doctors and nurses', () => {
     expect(h.mutate).not.toHaveBeenCalled()
 
     await user.type(within(form).getByLabelText('Cirurgia ou procedimento'), 'Apendicectomia')
-    await user.selectOptions(within(form).getByLabelText('Data: precisão'), 'month')
+    await chooseOption(user, within(form).getByLabelText('Data: precisão'), 'month')
     await user.type(within(form).getByLabelText('Data: mês'), '2012-06')
     await user.type(within(form).getByLabelText('Local (opcional)'), 'Hospital Sintético')
     await user.click(within(form).getByRole('button', { name: 'Adicionar cirurgia ou procedimento' }))
@@ -114,9 +115,9 @@ describe('ClinicalHistorySection for doctors and nurses', () => {
     render(<ClinicalHistorySection patientId="p1" mode="staff" />)
     await user.click(screen.getByRole('button', { name: 'Editar' }))
     const form = screen.getByRole('form')
-    expect(within(form).getByLabelText('Início: precisão')).toHaveValue('year')
+    expect(within(form).getByLabelText('Início: precisão')).toHaveTextContent('Só o ano')
     expect(within(form).getByLabelText('Início: ano')).toHaveValue(2010)
-    await user.selectOptions(within(form).getByLabelText('Estado'), 'active')
+    await chooseOption(user, within(form).getByLabelText('Estado'), 'active')
     await user.click(within(form).getByRole('button', { name: 'Guardar alterações' }))
     expect(lastCall()[0]).toEqual({
       kind: 'update',
@@ -143,7 +144,7 @@ describe('ClinicalHistorySection for the patient', () => {
     const user = userEvent.setup()
     render(<ClinicalHistorySection patientId="p1" mode="patient" />)
     const notes = screen.getByRole('region', { name: 'Outras notas' })
-    expect(notes).toHaveTextContent('Confirmado pelo profissional')
+    expect(notes).not.toHaveTextContent('Confirmado pelo profissional')
     expect(within(notes).queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument()
     for (const name of ['Confirmar', 'Ocultar ao paciente', 'Mostrar ao paciente']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
@@ -162,7 +163,7 @@ describe('ClinicalHistorySection for the patient', () => {
     await user.click(within(allergies).getByRole('button', { name: 'Declarar alergia' }))
     expect(within(allergies).getByText(/Fica como «Declarado pelo paciente»/)).toBeInTheDocument()
     await user.type(within(allergies).getByLabelText('Substância'), 'Pólen')
-    await user.selectOptions(within(allergies).getByLabelText('Gravidade'), 'mild')
+    await chooseOption(user, within(allergies).getByLabelText('Gravidade'), 'mild')
     await user.click(within(allergies).getByRole('button', { name: 'Declarar alergia' }))
     expect(lastCall()[0]).toEqual({ kind: 'create', payload: { category: 'allergy', name: 'Pólen', reaction: null, severity: 'mild' } })
   })

@@ -177,6 +177,9 @@ class SlotOut(BaseModel):
 
 class AgendaAppointment(BaseModel):
     id: uuid.UUID
+    # The professional's agenda already names the patient; the id lets Hyperspace open the
+    # chart directly. Opening it is still authorised per request (care assignment).
+    patient_id: uuid.UUID
     scheduled_at: datetime
     ends_at: datetime
     status: AppointmentStatus

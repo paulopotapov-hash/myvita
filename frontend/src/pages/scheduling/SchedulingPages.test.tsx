@@ -1,8 +1,10 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MyAgendaPage } from './MyAgendaPage'
 import { SchedulingAdminPage } from './SchedulingAdminPage'
+import { chooseOption } from '../../test/chooseOption'
 
 const h = vi.hoisted(() => ({
   mutate: vi.fn(),
@@ -27,6 +29,10 @@ vi.mock('../../hooks/useScheduling', () => ({
   useSchedulingChange: () => ({ mutate: h.mutate, isPending: false }),
 }))
 
+vi.mock('../../hooks/useSession', () => ({
+  useSession: () => ({ user: { id: 'u1', role: 'staff', staff_role: 'doctor', full_name: 'Dra. Rita', email: 'r@x.pt', clinic_id: 'c1', patient_id: null } }),
+}))
+
 type Callbacks = { onSuccess?: (value?: unknown) => void; onError?: (error: unknown) => void }
 const last = () => h.mutate.mock.calls.at(-1) as [unknown, Callbacks]
 
@@ -45,8 +51,8 @@ describe('SchedulingAdminPage', () => {
     await user.type(within(form).getByLabelText('Nome do tipo'), 'Primeira consulta')
     await user.clear(within(form).getByLabelText('Duração (minutos)'))
     await user.type(within(form).getByLabelText('Duração (minutos)'), '45')
-    await user.selectOptions(within(form).getByLabelText('Especialidade'), 's1')
-    await user.selectOptions(within(form).getByLabelText('Modo de marcação'), 'request')
+    await chooseOption(user, within(form).getByLabelText('Especialidade'), 's1')
+    await chooseOption(user, within(form).getByLabelText('Modo de marcação'), 'request')
     await user.click(within(form).getByRole('button', { name: 'Adicionar tipo de consulta' }))
     expect(last()[0]).toEqual({
       kind: 'createType',
@@ -57,10 +63,10 @@ describe('SchedulingAdminPage', () => {
   it('edits the weekly schedule of a professional, with the types of their specialty', async () => {
     const user = userEvent.setup()
     render(<SchedulingAdminPage />)
-    await user.selectOptions(screen.getByLabelText('Profissional'), 'd1')
+    await chooseOption(user, screen.getByLabelText('Profissional'), 'd1')
     const form = screen.getByRole('form', { name: 'Agenda semanal' })
     await user.click(within(form).getByRole('button', { name: 'Adicionar bloco' }))
-    await user.selectOptions(within(form).getByLabelText('Dia'), '2')
+    await chooseOption(user, within(form).getByLabelText('Dia'), '2')
     expect(within(form).getByRole('checkbox', { name: 'Consulta de rotina' })).toBeChecked()
     await user.click(within(form).getByRole('button', { name: 'Guardar agenda semanal' }))
     expect(last()[0]).toEqual({
@@ -89,8 +95,9 @@ describe('SchedulingAdminPage', () => {
 describe('MyAgendaPage', () => {
   it('blocks an absence in Lisbon time and warns about appointments inside it', async () => {
     const user = userEvent.setup()
-    render(<MyAgendaPage />)
+    render(<MemoryRouter><MyAgendaPage /></MemoryRouter>)
     expect(screen.getByRole('heading', { level: 1, name: 'A minha agenda' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Bloquear ausência' }))
     await user.type(screen.getByLabelText('Início'), '2027-04-02T09:00')
     await user.type(screen.getByLabelText('Fim'), '2027-04-02T13:00')
     await user.click(screen.getByRole('button', { name: 'Bloquear' }))
@@ -104,7 +111,8 @@ describe('MyAgendaPage', () => {
 
   it('refuses an end before the start without calling the API', async () => {
     const user = userEvent.setup()
-    render(<MyAgendaPage />)
+    render(<MemoryRouter><MyAgendaPage /></MemoryRouter>)
+    await user.click(screen.getByRole('button', { name: 'Bloquear ausência' }))
     await user.type(screen.getByLabelText('Início'), '2027-04-02T13:00')
     await user.type(screen.getByLabelText('Fim'), '2027-04-02T09:00')
     await user.click(screen.getByRole('button', { name: 'Bloquear' }))

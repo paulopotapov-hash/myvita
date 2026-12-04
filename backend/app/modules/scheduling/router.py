@@ -283,6 +283,7 @@ def agenda(
         appointments=[
             AgendaAppointment(
                 id=appointment.id,
+                patient_id=appointment.patient_id,
                 scheduled_at=appointment.scheduled_at,
                 ends_at=appointment.ends_at,
                 status=appointment.status,

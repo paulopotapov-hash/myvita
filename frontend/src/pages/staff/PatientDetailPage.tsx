@@ -1,3 +1,7 @@
+import { clinicToday } from '../../lib/clinicTime'
+import { ageOn } from '../../lib/timeline'
+import { useAppointmentList } from '../../hooks/useHyperspace'
+import { CalendarLeaf } from '../../components/CalendarLeaf'
 import { Avatar } from '../../components/Avatar'
 import { PhotoReviewCard } from '../../components/patientPhoto/PhotoReviewCard'
 import { usePatientPhoto } from '../../hooks/usePatientPhoto'
@@ -11,6 +15,7 @@ import { Button } from '../../components/Button'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
 import { LoadingSpinner } from '../../components/LoadingSpinner'
+import { PatientAvatar } from '../../components/PatientAvatar'
 import { PatientIdentifiersCard } from '../../components/PatientIdentifiersCard'
 import { TextField } from '../../components/TextField'
 import { useAppointments, usePatient, usePatientIdentification, useUpdatePatient } from '../../hooks/useClinicData'
@@ -26,7 +31,8 @@ import { ClinicalHistorySection } from '../../components/clinicalHistory/Clinica
 import { MedicalRecordsSection } from '../../components/MedicalRecordsSection'
 import { MedicationsSection } from './MedicationsSection'
 
-function PatientUpdateForm({ patient }: { patient: PatientPublic }) {
+/** Phone and address of the patient (care team). Also used in the chart's "Editar" sheet. */
+export function PatientUpdateForm({ patient, onSaved, className = 'mt-5 grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-2' }: { patient: PatientPublic; onSaved?: () => void; className?: string }) {
   const update = useUpdatePatient(patient.id)
   const [phone, setPhone] = useState(patient.phone ?? '')
   const [address, setAddress] = useState({
@@ -40,7 +46,7 @@ function PatientUpdateForm({ patient }: { patient: PatientPublic }) {
   return (
     <form
       noValidate
-      className="mt-5 grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-2"
+      className={className}
       onSubmit={(event) => {
         event.preventDefault()
         setMessage('')
@@ -58,7 +64,7 @@ function PatientUpdateForm({ patient }: { patient: PatientPublic }) {
             address_locality: parsed.data.locality || null,
           },
           {
-            onSuccess: () => setMessage('Dados atualizados com sucesso.'),
+            onSuccess: () => { setMessage('Dados atualizados com sucesso.'); onSaved?.() },
             onError: (error) => {
               const fields = error instanceof ApiError ? error.fieldErrors : null
               if (fields?.address_postal_code) setErrors({ postal_code: fields.address_postal_code })
@@ -115,15 +121,83 @@ function AdministrativePatientPage() {
   }
   if (!identification.data) return <ErrorState message="Paciente não encontrado ou sem acesso nesta clínica." />
 
+  const card = identification.data
+  const age = card.birth_date ? ageOn(card.birth_date, clinicToday()) : null
+  const place = [card.address?.postal_code, card.address?.locality].filter(Boolean).join(' ')
+  const street = card.address?.street
+
   return (
-    <div className="flex flex-col gap-6">
-      <Breadcrumb name={identification.data.full_name} />
-      <div>
-        <h1 className="text-2xl font-semibold text-slate-900">{identification.data.full_name}</h1>
-        <p className="text-sm text-slate-500">Identificação do paciente. Os dados clínicos são reservados à equipa clínica.</p>
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-12 pb-16">
+      <div className="flex flex-col gap-6">
+        <Breadcrumb name={card.full_name} />
+        <div className="flex items-center gap-5">
+          <PatientAvatar patientId={id} name={card.full_name} size="xl" />
+          <div className="min-w-0">
+            <h1 className="text-3xl font-bold tracking-tight text-slate-900">{card.full_name}</h1>
+            <p className="mt-1 text-base text-slate-500">{[age !== null ? `${age} anos` : null, card.is_active === false ? 'Conta inativa' : 'Conta ativa'].filter(Boolean).join(' · ')}</p>
+          </div>
+        </div>
       </div>
-      <div className="max-w-2xl"><PatientIdentifiersCard patientId={id} /></div>
+
+      <section aria-labelledby="admin-personal">
+        <h2 id="admin-personal" className="pb-1 text-xl font-bold tracking-tight text-slate-900">Dados pessoais</h2>
+        <dl>
+          <AdminRow label="Nome completo">{card.full_name}</AdminRow>
+          <AdminRow label="Data de nascimento">{card.birth_date ? <>{formatDate(card.birth_date)}{age !== null && <span className="font-normal text-slate-500"> · {age} anos</span>}</> : <Missing>Não registada</Missing>}</AdminRow>
+          <AdminRow label="Email">{card.email ? <a href={`mailto:${card.email}`} className="text-teal-700 hover:text-teal-800">{card.email}</a> : <Missing>Não registado</Missing>}</AdminRow>
+          <AdminRow label="Telefone">{card.phone ? <a href={`tel:${card.phone.replace(/\s+/g, '')}`} className="hover:text-teal-700">{card.phone}</a> : <Missing>Não registado</Missing>}</AdminRow>
+          <AdminRow label="Morada">{street || place ? <>{street}{street && place ? ', ' : ''}{place}</> : <Missing>Não registada</Missing>}</AdminRow>
+          <AdminRow label="Estado da conta">{card.is_active === false ? 'Inativa' : 'Ativa'}</AdminRow>
+        </dl>
+      </section>
+
+      <PatientIdentifiersCard patientId={id} />
+
+      <AdminAppointments patientId={id} />
+
+      <p className="text-sm text-slate-500">Os dados clínicos (notas, histórico, medicação, resultados) são reservados à equipa clínica.</p>
     </div>
+  )
+}
+
+function AdminRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid gap-1 border-b border-slate-200/70 py-3.5 sm:grid-cols-[13rem_minmax(0,1fr)] sm:items-baseline sm:gap-6">
+      <dt className="text-[0.9375rem] text-slate-500">{label}</dt>
+      <dd className="min-w-0 break-words text-base font-medium text-slate-900">{children}</dd>
+    </div>
+  )
+}
+
+function Missing({ children }: { children: React.ReactNode }) {
+  return <span className="font-normal text-slate-500">{children}</span>
+}
+
+/** Next and past appointments: administration manages scheduling clinic-wide. */
+function AdminAppointments({ patientId }: { patientId: string }) {
+  const appointments = useAppointmentList({ patientId, pageSize: 50 })
+  const rows = [...(appointments.data?.items ?? [])].sort((a, b) => b.scheduled_at.localeCompare(a.scheduled_at))
+  return (
+    <section aria-labelledby="admin-appointments">
+      <h2 id="admin-appointments" className="pb-1 text-xl font-bold tracking-tight text-slate-900">Consultas</h2>
+      {appointments.isLoading && <p className="py-3 text-base text-slate-500">A carregar…</p>}
+      {appointments.isError && <ErrorState message={toUserMessage(appointments.error)} onRetry={() => appointments.refetch()} />}
+      {appointments.data && rows.length === 0 && <p className="py-3 text-base text-slate-500">Sem consultas.</p>}
+      {rows.length > 0 && (
+        <ul className="divide-y divide-slate-200/70 border-y border-slate-200/70">
+          {rows.slice(0, 8).map((appointment) => (
+            <li key={appointment.id} className="flex items-center gap-4 py-3.5">
+              <CalendarLeaf iso={appointment.scheduled_at} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-base font-semibold text-slate-900">{formatDateTime(appointment.scheduled_at)}</span>
+                <span className="block truncate text-sm text-slate-500">{[appointment.staff_name, appointment.reason].filter(Boolean).join(' · ')}</span>
+              </span>
+              <AppointmentStatusBadge status={appointment.status} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }
 
@@ -155,7 +229,7 @@ function ClinicalPatientFile() {
       <div className="flex items-center gap-4">
         <Avatar name={patient.full_name} size="lg" photoUrl={photo.data?.approved ? photoImageUrl(photo.data.approved.id) : null} />
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">{patient.full_name}</h1>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900">{patient.full_name}</h1>
           <p className="text-sm text-slate-500">Ficha do paciente</p>
         </div>
       </div>
@@ -168,13 +242,13 @@ function ClinicalPatientFile() {
           ...(canReadClinical ? [['records', 'Registos clínicos'], ['history', 'Histórico'], ['results', 'Resultados'], ['medications', 'Medicamentos'], ['documents', 'Documentos']] : []),
           ['consents', 'Consentimentos'],
         ] as Array<[typeof activeSection, string]>).map(([key, label]) => (
-          <button key={key} id={`patient-tab-${key}`} type="button" role="tab" aria-controls={`patient-panel-${key}`} aria-selected={activeSection === key} onClick={() => setActiveSection(key)} className={`rounded-md px-3 py-2 text-sm font-medium focus-visible:outline-2 ${activeSection === key ? 'bg-teal-50 text-teal-800' : 'text-slate-600 hover:bg-slate-100'}`}>
+          <button key={key} id={`patient-tab-${key}`} type="button" role="tab" aria-controls={`patient-panel-${key}`} aria-selected={activeSection === key} onClick={() => setActiveSection(key)} className={`rounded-lg px-3 py-2 text-sm font-medium focus-visible:outline-2 ${activeSection === key ? 'bg-teal-50 text-teal-800' : 'text-slate-600 hover:bg-slate-100'}`}>
             {label}
           </button>
         ))}
       </nav>
 
-      {activeSection === 'personal' && <div id="patient-panel-personal" role="tabpanel" aria-labelledby="patient-tab-personal" className="flex flex-col gap-6"><section className="rounded-xl border border-slate-200 bg-white p-6">
+      {activeSection === 'personal' && <div id="patient-panel-personal" role="tabpanel" aria-labelledby="patient-tab-personal" className="flex flex-col gap-6"><section className="rounded-2xl bg-slate-50 p-6">
         <h2 className="mb-4 text-lg font-medium">Dados pessoais</h2>
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Detail label="Data de nascimento" value={patient.birth_date ? formatDate(patient.birth_date) : '—'} />
@@ -187,7 +261,7 @@ function ClinicalPatientFile() {
       <PatientIdentifiersCard patientId={patient.id} />
       </div>}
 
-      {activeSection === 'appointments' && <section id="patient-panel-appointments" role="tabpanel" aria-labelledby="patient-tab-appointments" className="rounded-xl border border-slate-200 bg-white p-6">
+      {activeSection === 'appointments' && <section id="patient-panel-appointments" role="tabpanel" aria-labelledby="patient-tab-appointments" className="rounded-2xl bg-slate-50 p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-medium">Consultas</h2><Link to="/app/consultas" className="text-sm font-medium text-teal-700 hover:underline">Abrir agenda</Link></div>
         {appointments.isLoading && <LoadingSpinner />}
         {appointments.isError && (

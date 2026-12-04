@@ -70,3 +70,21 @@ class MfaRecoveryCode(Base):
     code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class SessionLock(Base):
+    """A locked session: the session stays valid (it is not revoked) but every request
+    except unlock, logout and the session probe is refused until the user re-authenticates.
+
+    A session is identified by its owner and the issue time of its token, so locking one
+    device does not lock (or unlock) the user's other sessions.
+    """
+
+    __tablename__ = "session_locks"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    token_issued_at: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    locked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    failed_unlocks: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")

@@ -18,6 +18,8 @@ const { appointmentState, cancelMutate, createMutate, updateMutate, patientSearc
 
 // The request panel has its own tests (AppointmentRequestsPanel.test.tsx).
 vi.mock('../../components/AppointmentRequestsPanel', () => ({ AppointmentRequestsPanel: () => null }))
+vi.mock('../../hooks/usePatientPhoto', () => ({ usePatientPhoto: () => ({ data: undefined }) }))
+vi.mock('../../hooks/useHyperspace', () => ({ useAppointmentList: () => ({ data: undefined }) }))
 vi.mock('../../hooks/useSession', () => ({
   useSession: () => ({
     user: sessionState.patient
@@ -50,9 +52,11 @@ function renderPage(url = '/') {
 async function fillAndSubmit() {
   const user = userEvent.setup()
   renderPage()
-  await user.type(screen.getByLabelText('Pesquisar paciente'), 'Ana')
-  await user.selectOptions(screen.getByLabelText('Paciente'), 'patient-1')
-  await user.selectOptions(screen.getByLabelText('Profissional'), 'staff-1')
+  await user.click(screen.getByRole('button', { name: 'Nova consulta' }))
+    await user.type(screen.getByRole('combobox', { name: 'Paciente' }), 'Ana')
+  await user.click(screen.getByRole('option', { name: 'Ana' }))
+  await user.click(screen.getByRole('combobox', { name: 'Profissional' }))
+  await user.click(screen.getByRole('option', { name: 'Dr. Rui' }))
   fireEvent.change(screen.getByLabelText('Data e hora'), { target: { value: '2026-10-20T10:30' } })
   await user.type(screen.getByLabelText('Motivo (opcional)'), 'Consulta anual')
   await user.click(screen.getByRole('button', { name: 'Marcar consulta' }))
@@ -82,15 +86,45 @@ describe('AppointmentsPage clinical workflow', () => {
   it('paginates patient search results and preserves the selected patient when changing pages', async () => {
     const user = userEvent.setup()
     renderPage()
-    const search = screen.getByLabelText('Pesquisar paciente')
+    await user.click(screen.getByRole('button', { name: 'Nova consulta' }))
+    const search = screen.getByRole('combobox', { name: 'Paciente' })
     await user.type(search, 'Ana')
-    await user.selectOptions(screen.getByLabelText('Paciente'), 'patient-1')
+    await user.click(screen.getByRole('option', { name: 'Ana' }))
     expect(screen.getByText('Paciente selecionado: Ana')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Seguinte' }))
     expect(patientSearchQuery).toHaveBeenLastCalledWith('Ana', 2, 10)
-    expect(screen.getByRole('option', { name: 'Ana' })).toBeInTheDocument()
+    await user.click(search)
+    expect(screen.getByRole('option', { name: 'Ana', selected: true })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'Paciente página 2' })).toBeInTheDocument()
+  })
+
+  it('filters appointments by status using a custom keyboard-operated dropdown', async () => {
+    appointmentState.rows = [
+      { id: 'a1', patient_id: 'patient-1', staff_id: 'staff-1', scheduled_at: '2026-10-20T10:30:00Z', status: 'scheduled', reason: 'Agendada visível' },
+      { id: 'a2', patient_id: 'patient-1', staff_id: 'staff-1', scheduled_at: '2026-10-20T11:30:00Z', status: 'cancelled', reason: 'Cancelada visível' },
+    ]
+    const user = userEvent.setup()
+    const { container } = renderPage()
+    expect(container.querySelector('select')).toBeNull()
+    await user.click(screen.getByRole('combobox', { name: 'Filtrar consultas por estado' }))
+    await user.keyboard('{End}{ArrowUp}{Enter}')
+    expect(screen.getByText('Cancelada visível')).toBeInTheDocument()
+    expect(screen.queryByText('Agendada visível')).not.toBeInTheDocument()
+  })
+
+  it('searches and selects a patient with the keyboard, without submitting the form on Enter', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(screen.getByRole('button', { name: 'Nova consulta' }))
+    const patient = screen.getByRole('combobox', { name: 'Paciente' })
+    await user.type(patient, 'Ana')
+    expect(patientSearchQuery).toHaveBeenLastCalledWith('Ana', 1, 10)
+    await user.keyboard('{Enter}')
+    expect(screen.getByText('Paciente selecionado: Ana')).toBeInTheDocument()
+    expect(patient).toHaveValue('Ana')
+    expect(patient).toHaveAttribute('aria-expanded', 'false')
+    expect(createMutate).not.toHaveBeenCalled()
   })
 
   it('submits the exact appointment create contract including duration and ISO time', async () => {
@@ -101,7 +135,7 @@ describe('AppointmentsPage clinical workflow', () => {
         staff_id: 'staff-1',
         duration_minutes: 30,
         reason: 'Consulta anual',
-        scheduled_at: new Date('2026-10-20T10:30').toISOString(),
+        scheduled_at: '2026-10-20T09:30:00.000Z',
       }),
       expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) }),
     )

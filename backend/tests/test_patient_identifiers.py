@@ -326,3 +326,22 @@ def test_changes_are_audited_by_field_name_and_values_never_reach_logs(client: T
     assert "/identification" in logged
     for value in (*SECRET_VALUES, "123456788"):
         assert value not in logged
+
+
+def test_patient_directory_order_is_server_side_and_keeps_scope(client):
+    """Hyperspace directory: A-Z (default) or Z-A across pages, inside the caller's scope only."""
+    from tests.clinical_support import make_tenant
+
+    tenant = make_tenant(client, "order")
+    other = make_tenant(client, "order-b")
+    headers = tenant.act(client, "clinic_admin")
+    names = lambda query: [row["full_name"] for row in client.get(f"/api/v1/patients{query}", headers=headers).json()]  # noqa: E731
+    ascending = names("?page_size=100")
+    assert ascending == sorted(ascending) and len(ascending) == 2
+    assert names("?page_size=100&order=-name") == list(reversed(ascending))
+    # Paging is applied after ordering: page 1 of Z-A starts with the last name A-Z.
+    assert names("?page_size=1&order=-name") == [ascending[-1]]
+    assert client.get("/api/v1/patients?order=birth_date", headers=headers).status_code == 422
+    # Another clinic's names never appear, whatever the order.
+    assert not set(names("?order=-name")) & {row["full_name"] for row in client.get("/api/v1/patients", headers=other.act(client, "clinic_admin")).json()}
+

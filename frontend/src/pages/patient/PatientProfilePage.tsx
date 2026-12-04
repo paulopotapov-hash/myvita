@@ -1,4 +1,5 @@
 import { ProfilePhotoSection } from '../../components/patientPhoto/ProfilePhotoSection'
+import { ProfileHeader } from '../../components/ProfileHeader'
 import { useState } from 'react'
 import { Button } from '../../components/Button'
 import { ErrorState } from '../../components/ErrorState'
@@ -36,9 +37,11 @@ export function PatientProfilePage() {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-      <h1 className="text-2xl font-semibold text-slate-900">O meu perfil</h1>
+      <h1 className="text-3xl font-bold tracking-tight text-slate-900">O meu perfil</h1>
+      <ProfileHeader name={user.full_name} subtitle={clinicName ? `Paciente · ${clinicName}` : 'Paciente'} />
+      {user.patient_id && <ProfilePhotoSection name={user.full_name} />}
       {!user.patient_id && <ErrorState message="A sessão não contém uma identidade de paciente válida." />}
-      <section aria-labelledby="profile-account" className="rounded-xl border border-slate-200 bg-white">
+      <section aria-labelledby="profile-account" className="rounded-2xl bg-slate-50">
         <h2 id="profile-account" className="px-5 pt-4 text-base font-semibold text-slate-900">Conta</h2>
         <dl className="divide-y divide-slate-100">
           <Row label="Nome" value={user.full_name} />
@@ -47,7 +50,6 @@ export function PatientProfilePage() {
           <Row label="Clínica" value={clinicName ?? '—'} />
         </dl>
       </section>
-      {user.patient_id && <ProfilePhotoSection name={user.full_name} />}
       {patient.isLoading && <LoadingSpinner label="A carregar dados do perfil…" />}
       {patient.isError && <ErrorState message="Não foi possível carregar os dados do perfil clínico." onRetry={() => patient.refetch()} />}
       {patient.data && <PersonalData patient={patient.data} />}
@@ -58,7 +60,7 @@ export function PatientProfilePage() {
 
 function PersonalData({ patient }: { patient: PatientPublic }) {
   return (
-    <section aria-labelledby="profile-personal" className="rounded-xl border border-slate-200 bg-white">
+    <section aria-labelledby="profile-personal" className="rounded-2xl bg-slate-50">
       <h2 id="profile-personal" className="px-5 pt-4 text-base font-semibold text-slate-900">Dados pessoais</h2>
       <dl className="divide-y divide-slate-100">
         <Row label="Data de nascimento" value={patient.birth_date ? formatDate(patient.birth_date) : '—'} />

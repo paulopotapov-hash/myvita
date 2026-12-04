@@ -42,6 +42,11 @@ class AuditAction(str, enum.Enum):
     LOGIN_SUCCESS = "login_success"
     LOGIN_FAILURE = "login_failure"
     LOGOUT = "logout"
+    # Session lock: the session stays valid but unusable until re-authentication.
+    SESSION_LOCKED = "session_locked"
+    SESSION_UNLOCKED = "session_unlocked"
+    SESSION_UNLOCK_FAILED = "session_unlock_failed"
+    SESSION_POLICY_UPDATED = "session_policy_updated"
     PASSWORD_CHANGE = "password_change"
     PASSWORD_CHANGE_REQUIRED = "password_change_required"
     PASSWORD_RESET_REQUESTED = "password_reset_requested"
@@ -86,6 +91,8 @@ class AuditAction(str, enum.Enum):
     PATIENT_PHOTO_REJECTED = "patient_photo_rejected"
     PATIENT_PHOTO_REMOVED = "patient_photo_removed"
     PATIENT_PHOTO_DELETED = "patient_photo_deleted"
+    STAFF_PHOTO_UPLOADED = "staff_photo_uploaded"
+    STAFF_PHOTO_REMOVED = "staff_photo_removed"
     CLINIC_CREATED = "clinic_created"
     CONSENT_GRANTED = "consent_granted"
     CONSENT_REVOKED = "consent_revoked"
@@ -96,6 +103,8 @@ class AuditAction(str, enum.Enum):
     MEDICATION_DEACTIVATED = "medication_deactivated"
     NOTIFICATION_READ = "notification_read"
     PERMISSION_DENIED = "permission_denied"
+    # Reading the audit trail is itself audited.
+    AUDIT_LOG_EXPORTED = "audit_log_exported"
     CSRF_FAILURE = "csrf_failure"
     RATE_LIMITED = "rate_limited"
     # Unused since integration: the tenant-facing audit listing was removed (Parent A's
@@ -120,6 +129,8 @@ class AuditAction(str, enum.Enum):
     CONVERSATION_VIEWED = "conversation_viewed"
     MESSAGE_SENT = "message_sent"
     MESSAGE_READ = "message_read"
+    # A file, photo or voice note of a conversation was opened (migration f3b5d7e9a1c2).
+    MESSAGE_ATTACHMENT_OPENED = "message_attachment_opened"
     CONVERSATION_STATUS_CHANGED = "conversation_status_changed"
     CONVERSATION_ESCALATED = "conversation_escalated"
     CONVERSATION_ESCALATION_CLEARED = "conversation_escalation_cleared"
@@ -130,6 +141,10 @@ class AuditAction(str, enum.Enum):
     CLINICAL_RESULT_VIEWED = "clinical_result_viewed"
     MEDICAL_RECORD_SHARED = "medical_record_shared"
     MEDICAL_RECORD_UNSHARED = "medical_record_unshared"
+    # Clinical signature lifecycle (internal signature, addenda) and autosaved drafts.
+    MEDICAL_RECORD_SIGNED = "medical_record_signed"
+    MEDICAL_RECORD_ADDENDUM_CREATED = "medical_record_addendum_created"
+    MEDICAL_RECORD_DRAFT_DISCARDED = "medical_record_draft_discarded"
     # Personal identifiers (NIF, NISS, Nº de utente): who revealed or changed them, never the values.
     PATIENT_IDENTIFIERS_VIEWED = "patient_identifiers_viewed"  # "dados identificativos consultados"
     PATIENT_IDENTIFIERS_UPDATED = "patient_identifiers_updated"

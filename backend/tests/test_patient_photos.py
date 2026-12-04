@@ -287,3 +287,21 @@ def test_uploads_are_rate_limited_per_user(client: TestClient, tenant: Tenant):
     statuses = [_upload(client, tenant, _image(colour=(100 + index * 10, 60, 40))).status_code for index in range(6)]
     assert statuses == [201] * 5 + [429]
     assert _upload(client, tenant, _image(), who="other_patient").status_code == 201  # same IP, another user
+
+
+def test_administration_sees_the_approved_photo_only(client: TestClient, tenant: Tenant):
+    """Decision of 2026-12-01: the approved photo is part of the identification, so the
+    clinic administrator and administrative staff see it; never a pending one."""
+    first = _upload(client, tenant, _image()).json()["pending"]["id"]
+    for role in ("clinic_admin", "admin"):
+        tenant.act(client, role)
+        assert client.get(f"{URL}/{first}/image").status_code == 404, role  # pending: not yet
+    assert client.post(f"{URL}/{first}/approve", headers=tenant.act(client, "doctor")).status_code == 200
+    for role in ("clinic_admin", "admin"):
+        tenant.act(client, role)
+        assert client.get(f"{URL}/{first}/image").status_code == 200, role
+        state = client.get(f"{URL}/patients/{tenant.patient_id}").json()
+        assert state["approved"]["id"] == first and state["pending"] is None and state["can_review"] is False, role
+    # Roles without clinical or administrative access still see nothing.
+    tenant.act(client, "physiotherapist")
+    assert client.get(f"{URL}/{first}/image").status_code == 403

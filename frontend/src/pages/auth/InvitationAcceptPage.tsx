@@ -74,7 +74,7 @@ export function InvitationAcceptPage() {
       )}
       {preview.data && !accept.isSuccess && (
         <>
-          <div className="mb-5 rounded-md bg-slate-50 p-3 text-sm text-slate-700">
+          <div className="mb-5 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
             <p className="font-medium">{preview.data.clinic_name}</p>
             <p>{preview.data.full_name} · {preview.data.email}</p>
           </div>

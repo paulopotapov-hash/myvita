@@ -77,7 +77,9 @@ _CURRENT_CLINICIAN_ACTIONS = frozenset(
 
 # Administrative identification of patients (NIF, NISS, Nº de utente) is clinic-wide
 # for administrative staff and the clinic administrator: no care assignment needed,
-# and it grants nothing clinical (no records, results, demographics or address).
+# and it grants nothing clinical (no records, results, history or medication). Since
+# 2026-12-01 the identification card also carries contact data (birth date, email, phone,
+# address): see PatientIdentification.
 ADMINISTRATIVE_IDENTIFIER_ACTIONS = frozenset(
     {ClinicalAction.VIEW_PATIENT_IDENTIFIERS, ClinicalAction.MANAGE_PATIENT_IDENTIFIERS}
 )

@@ -13,6 +13,9 @@ import { toUserMessage } from '../../lib/errorMessages'
 import { staffCreateSchema, zodErrorsToRecord } from '../../lib/validation'
 import { invitationsService } from '../../services/invitations'
 import type { StaffRole } from '../../types/api'
+import { ClinicalSelect } from '../../components/ClinicalSelect'
+import { Modal } from '../../components/Modal'
+import { RowMenu } from '../../components/RowMenu'
 
 const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
   doctor: 'Médico(a)',
@@ -32,6 +35,7 @@ export function StaffManagementPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [invitationLink, setInvitationLink] = useState('')
   const [delivery, setDelivery] = useState<EmailDelivery | null>(null)
+  const [inviting, setInviting] = useState(false)
 
   function update<K extends keyof typeof EMPTY_FORM>(key: K, value: string) {
     setForm((prev) => ({ ...prev, [key]: value }))
@@ -67,11 +71,17 @@ export function StaffManagementPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold text-slate-900">Equipa</h1>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-bold tracking-tight text-slate-900">Equipa</h1>
+        <Button onClick={() => { setInvitationLink(''); setFieldErrors({}); setInviting(true) }}>Convidar profissional</Button>
+      </header>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6">
-        <h2 className="mb-4 text-lg font-medium text-slate-900">Convidar profissional</h2>
-        <form onSubmit={handleSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
+      {inviting && <Modal drawer titleId="invite-staff-title" onClose={() => setInviting(false)}>
+        <div className="mb-6 flex items-center justify-between gap-3">
+          <h2 id="invite-staff-title" className="text-2xl font-bold tracking-tight text-slate-900">Convidar profissional</h2>
+          <Button variant="secondary" onClick={() => setInviting(false)}>Fechar</Button>
+        </div>
+        <form onSubmit={handleSubmit} noValidate className="grid gap-4">
           <TextField
             label="Nome completo"
             value={form.full_name}
@@ -85,36 +95,26 @@ export function StaffManagementPage() {
             onChange={(e) => update('email', e.target.value)}
             error={fieldErrors.email}
           />
-          <div className="flex flex-col gap-1">
-            <label htmlFor="staff_role" className="text-sm font-medium text-slate-700">
-              Função
-            </label>
-            <select
-              id="staff_role"
-              value={form.staff_role}
-              onChange={(e) => update('staff_role', e.target.value)}
-              className="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-teal-600"
-            >
-              {Object.entries(STAFF_ROLE_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <ClinicalSelect
+            id="staff_role"
+            label="Função"
+            value={form.staff_role}
+            onValueChange={(value) => update('staff_role', value)}
+            options={Object.entries(STAFF_ROLE_LABELS).map(([value, label]) => ({ value, label }))}
+          />
           <TextField
             label="Especialidade (opcional)"
             value={form.specialty}
             onChange={(e) => update('specialty', e.target.value)}
           />
-          <div className="sm:col-span-2">
+          <div>
             {fieldErrors._root && (
               <p role="alert" className="mb-2 text-sm text-red-600">
                 {fieldErrors._root}
               </p>
             )}
             {invitationLink && (
-              <div className="mb-3 rounded-md bg-teal-50 p-3 text-sm text-teal-900">
+              <div className="mb-3 rounded-lg bg-teal-50 p-3 text-sm text-teal-900">
                 <p className="font-medium">Convite criado. O link é de uso único.</p>
                 {delivery && <p className="mt-1">{emailDeliveryNotice(delivery)}</p>}
                 <p className="mt-1 break-all select-all">{invitationLink}</p>
@@ -125,45 +125,47 @@ export function StaffManagementPage() {
             </Button>
           </div>
         </form>
-      </section>
+      </Modal>}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6">
-        <h2 className="mb-4 text-lg font-medium text-slate-900">Equipa atual</h2>
+      <section className="flex flex-col">
+        <h2 className="sr-only">Equipa atual</h2>
         {staff.isLoading && <LoadingSpinner />}
         {staff.isError && <ErrorState message={toUserMessage(staff.error)} onRetry={() => staff.refetch()} />}
         {staff.data && staff.data.length === 0 && <EmptyState title="Sem profissionais registados" />}
         {staff.data && staff.data.length > 0 && (
-          <ul className="flex flex-col divide-y divide-slate-100">
+          <ul className="flex flex-col divide-y divide-slate-200/70 border-y border-slate-200/70">
             {staff.data.map((member) => (
-              <li key={member.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <li key={member.id} className="flex items-center justify-between gap-3 py-4">
                 <div>
-                  <p className="font-medium text-slate-900">{member.full_name}</p>
-                  {member.specialty && <p className="text-sm text-slate-500">{member.specialty}</p>}
+                  <p className="text-base font-semibold text-slate-900">{member.full_name}</p>
+                  <p className="text-sm text-slate-500">{[STAFF_ROLE_LABELS[member.staff_role], member.specialty].filter(Boolean).join(' · ')}</p>
                   <p className="text-xs text-slate-500">{member.is_active ? 'Acesso ativo' : 'Acesso desativado'}</p>
                 </div>
-                <div className="flex items-center gap-2">
-                  <label className="sr-only" htmlFor={`role-${member.id}`}>Função de {member.full_name}</label>
-                  <select
+                <RowMenu label={`Ações: ${member.full_name}`}>
+                  <ClinicalSelect
                     id={`role-${member.id}`}
+                    label={`Função de ${member.full_name}`}
+                    hideLabel
+                    compact
+                    className="w-full px-1 pb-1"
                     value={member.staff_role}
                     disabled={updateStaffRole.isPending && updateStaffRole.variables?.id === member.id}
-                    onChange={(event) => updateStaffRole.mutate({
+                    onValueChange={(value) => updateStaffRole.mutate({
                       id: member.id,
-                      staffRole: event.target.value as StaffRole,
+                      staffRole: value as StaffRole,
                       specialty: member.specialty ?? undefined,
                     })}
-                    className="rounded-md border border-slate-300 px-2 py-1 text-sm"
-                  >
-                    {Object.entries(STAFF_ROLE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </select>
+                    options={Object.entries(STAFF_ROLE_LABELS).map(([value, label]) => ({ value, label }))}
+                  />
                   <Button
                     variant="secondary"
+                    data-danger={member.is_active ? true : undefined}
                     isLoading={setStaffActive.isPending && setStaffActive.variables?.id === member.id}
                     onClick={() => setStaffActive.mutate({ id: member.id, active: !member.is_active })}
                   >
                     {member.is_active ? 'Desativar' : 'Reativar'}
                   </Button>
-                </div>
+                </RowMenu>
               </li>
             ))}
           </ul>

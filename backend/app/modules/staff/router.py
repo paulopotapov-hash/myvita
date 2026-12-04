@@ -9,7 +9,8 @@ from app.core.database import get_db
 from app.core.rate_limit import AUTHENTICATED_WRITE_RATE_LIMIT, limiter
 from app.core.security import get_current_clinic_id, get_current_user, require_roles
 from app.models import AuditAction, AuditResult, Staff, User, UserRole
-from app.modules.staff.schemas import StaffCreateRequest, StaffPublic, StaffRoleUpdateRequest
+from app.core.clinical_access import staff_profile
+from app.modules.staff.schemas import MyStaffProfile, StaffCreateRequest, StaffPublic, StaffRoleUpdateRequest
 from app.modules.staff.service import (
     activate_staff_member,
     create_staff_member,
@@ -57,6 +58,21 @@ def create(
         staff_role=staff.staff_role,
         specialty=staff.specialty,
         is_active=staff.user.is_active,
+    )
+
+
+@router.get("/me", response_model=MyStaffProfile)
+def my_profile(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> MyStaffProfile:
+    """The caller's own professional profile (staff and clinic admins only)."""
+    if user.role not in (UserRole.STAFF, UserRole.CLINIC_ADMIN):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Não encontrado.")
+    staff = staff_profile(db, user)
+    return MyStaffProfile(
+        staff_id=staff.id if staff else None,
+        staff_role=staff.staff_role if staff else None,
+        specialty=staff.specialty if staff else None,
+        license_number=staff.license_number if staff else None,
+        member_since=staff.created_at if staff else user.created_at,
     )
 
 

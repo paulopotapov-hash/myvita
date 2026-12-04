@@ -19,6 +19,8 @@ const partsFormatter = new Intl.DateTimeFormat('en-GB', {
 const timeFormatter = new Intl.DateTimeFormat('pt-PT', { timeZone: CLINIC_TIME_ZONE, hour: '2-digit', minute: '2-digit' })
 const dayFormatter = new Intl.DateTimeFormat('pt-PT', { timeZone: CLINIC_TIME_ZONE, weekday: 'long', day: 'numeric', month: 'long' })
 const dateFormatter = new Intl.DateTimeFormat('pt-PT', { timeZone: CLINIC_TIME_ZONE, day: '2-digit', month: '2-digit', year: 'numeric' })
+const SHORT_WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
+const SHORT_MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 
 function lisbonParts(instant: Date): Record<string, number> {
   const parts: Record<string, number> = {}
@@ -44,6 +46,13 @@ export function formatClinicTime(iso: string): string {
 
 export function formatClinicDay(iso: string): string {
   return dayFormatter.format(new Date(iso))
+}
+
+/** Short day in clinic time, without dots: "ter, 8 dez". */
+export function formatClinicShortDay(iso: string): string {
+  const [year, month, day] = clinicDateKey(iso).split('-').map(Number)
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay()
+  return `${SHORT_WEEKDAYS[weekday]}, ${day} ${SHORT_MONTHS[month - 1]}`
 }
 
 export function formatClinicDate(iso: string): string {

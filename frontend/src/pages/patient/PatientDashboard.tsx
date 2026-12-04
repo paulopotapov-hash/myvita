@@ -1,116 +1,99 @@
+import { Link } from 'react-router-dom'
 import { ErrorState } from '../../components/ErrorState'
-import { HighlightCard } from '../../components/HighlightCard'
-import { HomeTile } from '../../components/HomeTile'
+import { Icon } from '../../components/Icon'
 import { LoadingSpinner } from '../../components/LoadingSpinner'
+import { PageHeader } from '../../components/PageHeader'
 import { useAppointments } from '../../hooks/useClinicData'
-import { UNREAD_CONVERSATIONS_SCAN, useConversations } from '../../hooks/useMessages'
+import { useUnreadConversationsCount } from '../../hooks/useMessages'
+import { useOwnClinicName } from '../../hooks/useOwnClinicName'
 import { useUnopenedResultIds } from '../../hooks/useResultNotifications'
 import { useSession } from '../../hooks/useSession'
+import { isUpcoming } from '../../lib/appointments'
+import { clinicDateKey, clinicToday, formatClinicDay } from '../../lib/clinicTime'
 import { toUserMessage } from '../../lib/errorMessages'
-import { formatDateTime, formatLongDate, formatTime } from '../../lib/formatDate'
+import { greeting } from '../../lib/greeting'
 import { firstNameOf } from '../../lib/initials'
-import { nextAppointment } from '../../lib/appointments'
-/** Patient home (mobile first, MyChart style): greeting, shortcut grid, highlight cards. */
+import type { AppointmentPatientView } from '../../types/api'
+import { ActivityCard } from './home/ActivityCard'
+import { AppointmentsCard } from './home/AppointmentsCard'
+import { CalendarCard } from './home/CalendarCard'
+import { MessagesCard } from './home/MessagesCard'
+import { RecentResultsCard } from './home/RecentResultsCard'
+import { TreatmentCard } from './home/TreatmentCard'
+
+/**
+ * Patient home, as a dashboard that fits one desktop screen (the 1280x820 app window):
+ * health pills by the greeting; latest results (X-rays as pictures) and messages; the next
+ * appointments with a month calendar; activity in real numbers and the active medication.
+ * Twelve columns from 1024px (8 + 4); one column below, in reading order.
+ */
 export function PatientDashboard() {
   const { user } = useSession()
+  const patientId = user?.patient_id ?? ''
   const appointments = useAppointments()
-  const conversations = useConversations(1, UNREAD_CONVERSATIONS_SCAN)
+  const unreadMessages = useUnreadConversationsCount(true)
   const unopenedResults = useUnopenedResultIds()
+  const clinicName = useOwnClinicName()
 
-  const unreadConversations = (conversations.data?.items ?? [])
-    .filter((conversation) => conversation.unread_count > 0)
-    .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
-  const latestUnread = unreadConversations[0]
-  const upcoming = appointments.data ? nextAppointment(appointments.data, new Date()) : undefined
-  const resultsLink =
-    unopenedResults.length === 1 ? `/patient/resultados?result=${encodeURIComponent(unopenedResults[0])}` : '/patient/resultados'
+  const now = new Date()
+  const today = clinicToday(now)
+  const own = (appointments.data ?? []).filter((item): item is AppointmentPatientView => item.view === 'patient')
+  const notCancelled = own.filter((appointment) => appointment.status !== 'cancelled')
+  const upcoming = own
+    .filter((appointment) => isUpcoming(appointment, now))
+    .sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at))
+  const nextDay = upcoming[0] ? clinicDateKey(upcoming[0].scheduled_at) : null
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-      <h1 className="text-2xl font-semibold text-slate-900">Olá, {firstNameOf(user?.full_name ?? '')}!</h1>
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-3">
+      <PageHeader
+        compact
+        title={`${greeting(now)}, ${firstNameOf(user?.full_name ?? '')}`}
+        subtitle={`${clinicName ? `${clinicName} · ` : ''}${formatClinicDay(now.toISOString())}`}
+        actions={
+          <>
+            <Link
+              to="/patient/consultas/marcar"
+              className="inline-flex h-11 items-center gap-2 rounded-full bg-amber-400 px-4 text-sm font-semibold text-slate-900 shadow-sm hover:bg-amber-300 lg:h-9"
+            >
+              <Icon name="calendarPlus" className="h-4 w-4" />
+              Marcar consulta
+            </Link>
+          </>
+        }
+      />
 
-      <nav aria-label="Atalhos">
-        <ul className="grid grid-cols-3 gap-3 sm:gap-4 lg:grid-cols-6">
-          <li><HomeTile to="/patient/consultas/marcar" label="Marcar consulta" icon="calendarPlus" /></li>
-          <li>
-            <HomeTile
-              to="/patient/mensagens"
-              label="Mensagens"
-              icon="chat"
-              badge={unreadConversations.length}
-              badgeLabel={unreadConversations.length === 1 ? '1 conversa por ler' : `${unreadConversations.length} conversas por ler`}
+      <div className="grid gap-3 lg:grid-cols-12">
+        <div className="min-w-0 lg:col-span-8">
+          {patientId && <RecentResultsCard patientId={patientId} unopened={unopenedResults} />}
+        </div>
+        <div className="min-w-0 lg:col-span-4">
+          <MessagesCard />
+        </div>
+
+        <div className="min-w-0 lg:col-span-8">
+          {appointments.isLoading && <LoadingSpinner label="A carregar as consultas…" />}
+          {appointments.isError && <ErrorState message={toUserMessage(appointments.error)} onRetry={() => appointments.refetch()} />}
+          {appointments.data && <AppointmentsCard upcoming={upcoming} />}
+        </div>
+        <div className="min-w-0 lg:col-span-4">
+          {appointments.data && <CalendarCard appointments={notCancelled} today={today} firstDay={nextDay} />}
+        </div>
+
+        <div className="min-w-0 lg:col-span-8">
+          {appointments.data && (
+            <ActivityCard
+              appointments={own}
+              today={today}
+              nextDay={nextDay}
+              unreadMessages={unreadMessages}
+              unopenedResults={unopenedResults.length}
             />
-          </li>
-          <li>
-            <HomeTile
-              to="/patient/resultados"
-              label="Resultados"
-              icon="results"
-              badge={unopenedResults.length}
-              badgeLabel={unopenedResults.length === 1 ? '1 resultado por abrir' : `${unopenedResults.length} resultados por abrir`}
-            />
-          </li>
-          <li><HomeTile to="/patient/medicacao" label="Medicação" icon="pill" /></li>
-          <li><HomeTile to="/patient/documentos" label="Documentos" icon="document" /></li>
-          <li><HomeTile to="/patient/consultas" label="Consultas" icon="calendar" /></li>
-        </ul>
-      </nav>
-
-      <div className="flex flex-col gap-4">
-        {appointments.isLoading && <LoadingSpinner label="A carregar a próxima consulta…" />}
-        {appointments.isError && (
-          <ErrorState message={toUserMessage(appointments.error)} onRetry={() => appointments.refetch()} />
-        )}
-        {appointments.data && upcoming && (
-          <HighlightCard
-            id="next-appointment"
-            title="Próxima consulta"
-            icon="calendar"
-            actionLabel="Ver detalhes"
-            actionTo={`/patient/consultas/${encodeURIComponent(upcoming.id)}`}
-          >
-            <p className="font-medium text-slate-900 first-letter:uppercase">{formatLongDate(upcoming.scheduled_at)}</p>
-            <p>às {formatTime(upcoming.scheduled_at)}</p>
-            {upcoming.view === 'patient' && <p className="text-slate-600">Com {upcoming.staff_name}</p>}
-          </HighlightCard>
-        )}
-        {appointments.data && !upcoming && (
-          <HighlightCard
-            id="next-appointment"
-            title="Sem consultas marcadas"
-            icon="calendar"
-            actionLabel="Marcar consulta"
-            actionTo="/patient/consultas/marcar"
-          >
-            <p>Peça uma consulta e a clínica confirma o dia e a hora.</p>
-          </HighlightCard>
-        )}
-
-        {latestUnread && (
-          <HighlightCard
-            id="unread-message"
-            title="Mensagem por ler"
-            icon="chat"
-            actionLabel="Ver mensagem"
-            actionTo={`/patient/mensagens/${encodeURIComponent(latestUnread.id)}`}
-          >
-            <p className="font-medium text-slate-900">Conversa com {latestUnread.staff_name}</p>
-            <p className="text-slate-600">
-              {latestUnread.unread_count === 1 ? '1 mensagem nova' : `${latestUnread.unread_count} mensagens novas`} ·{' '}
-              <time dateTime={latestUnread.updated_at}>{formatDateTime(latestUnread.updated_at)}</time>
-            </p>
-          </HighlightCard>
-        )}
-
-        {unopenedResults.length > 0 && (
-          <HighlightCard id="new-results" title="Resultados por abrir" icon="results" actionLabel="Ver resultados" actionTo={resultsLink}>
-            <p>
-              {unopenedResults.length === 1
-                ? 'Tem 1 resultado novo, revisto pela sua equipa clínica.'
-                : `Tem ${unopenedResults.length} resultados novos, revistos pela sua equipa clínica.`}
-            </p>
-          </HighlightCard>
-        )}
+          )}
+        </div>
+        <div className="min-w-0 lg:col-span-4">
+          {patientId && <TreatmentCard patientId={patientId} />}
+        </div>
       </div>
     </div>
   )

@@ -1,26 +1,35 @@
 import uuid
 from typing import Any
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Query, Request, Response, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.core.audit import audit_denials, audit_request
+from app.core.config import settings
 from app.core.clinical_access import staff_profile
 from app.core.database import get_db
 from app.core.rate_limit import AUTHENTICATED_WRITE_RATE_LIMIT, limiter
 from app.core.security import get_current_user
 from app.models import AuditAction, ConversationStatus, StaffRole, User, UserRole
+from app.modules.documents.storage import LocalDocumentStorage
+from app.modules.messages.attachments import open_attachment, send_with_document, send_with_upload
 from app.modules.messages.schemas import (
+    MESSAGE_MAX_LENGTH,
     ConversationCreateRequest,
     ConversationDetail,
     ConversationPublic,
     ConversationStatusRequest,
     MarkReadResponse,
+    MessageAttachmentPublic,
     MessageCreateRequest,
     MessagePublic,
     SenderRole,
 )
 from app.modules.messages.service import (
+    SendResult,
+    attachment_public,
     change_status,
     create_conversation,
     escalate,
@@ -115,6 +124,8 @@ def list_mine(
     page_size: int = Query(default=50, ge=1, le=100),
     status_filter: ConversationStatus | None = Query(default=None, alias="status"),
     needs_review: bool | None = Query(default=None),
+    unread: bool = Query(default=False, description="Only conversations with messages the caller has not read"),
+    search: str | None = Query(default=None, min_length=1, max_length=100, description="The other participant's name"),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> list[ConversationPublic]:
@@ -131,6 +142,8 @@ def list_mine(
             limit=page_size,
             status_filter=status_filter,
             needs_review=needs_review,
+            unread_only=unread,
+            search=search.strip() or None if search else None,
         )
     response.headers["X-Total-Count"] = str(total)
     # Parent A pattern: listing is a read of each conversation shown.
@@ -191,15 +204,17 @@ def send(
     patient messages. 403 when the thread is closed or read-only."""
     with audit_denials(request, user, "conversation", conversation_id):
         result = send_message(db, conversation_id, payload.body, user)
+    return _sent(request, db, user, result)
+
+
+def _sent(
+    request: Request, db: Session, user: User, result: SendResult, attachment: MessageAttachmentPublic | None = None
+) -> MessagePublic:
     message = result.message
-    _audit(
-        request,
-        user,
-        AuditAction.MESSAGE_SENT,
-        "message",
-        message.id,
-        metadata={"conversation_id": str(message.conversation_id)},
-    )
+    metadata: dict[str, object] = {"conversation_id": str(message.conversation_id)}
+    if attachment is not None:
+        metadata["attachment_kind"] = attachment.kind
+    _audit(request, user, AuditAction.MESSAGE_SENT, "message", message.id, metadata=metadata)
     if result.escalation_cleared:
         _audit(
             request,
@@ -218,6 +233,86 @@ def send(
         body=message.body,
         read_at=message.read_at,
         created_at=message.created_at,
+        attachment=attachment,
+    )
+
+
+def _storage() -> LocalDocumentStorage:
+    return LocalDocumentStorage(settings.DOCUMENT_STORAGE_DIR)
+
+
+@router.post(
+    "/{conversation_id}/attachments",
+    response_model=MessagePublic,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        **_NOT_FOUND_RESPONSE,
+        413: {"description": "The file is larger than the upload limit."},
+        422: {"description": "No file or document, both, an unsupported or mismatched format, or a bad duration."},
+    },
+)
+@limiter.limit(AUTHENTICATED_WRITE_RATE_LIMIT)
+def send_attachment(
+    conversation_id: uuid.UUID,
+    request: Request,
+    file: UploadFile | None = File(default=None),  # noqa: B008 - FastAPI multipart dependency
+    document_id: uuid.UUID | None = Form(default=None),
+    body: str = Form(default="", max_length=MESSAGE_MAX_LENGTH),
+    duration_seconds: int | None = Form(default=None, ge=1, le=300),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> MessagePublic:
+    """Send one file (PDF), photo (PNG/JPEG) or voice note (WebM, MP4/M4A or Ogg audio, with
+    its duration), or a document of the patient's record by reference, with an optional
+    caption. Same rules and notifications as a text message."""
+    if (file is None) == (document_id is None):
+        raise HTTPException(status_code=422, detail="Envia um ficheiro ou escolhe um documento.")
+    with audit_denials(request, user, "conversation", conversation_id):
+        if file is not None:
+            result, row = send_with_upload(
+                db, _storage(), conversation_id, user, body=body.strip(), file=file, duration_seconds=duration_seconds
+            )
+        else:
+            assert document_id is not None
+            if duration_seconds is not None:
+                raise HTTPException(status_code=422, detail="Só uma mensagem de voz tem duração.")
+            result, row = send_with_document(db, conversation_id, user, body=body.strip(), document_id=document_id)
+    return _sent(request, db, user, result, attachment_public(row))
+
+
+@router.get(
+    "/{conversation_id}/attachments/{attachment_id}",
+    responses={**_NOT_FOUND_RESPONSE, 200: {"description": "The attachment's bytes."}},
+)
+def download_attachment(
+    conversation_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> StreamingResponse:
+    """A participant opens a file, photo or voice note of the conversation. Audited."""
+    with audit_denials(request, user, "conversation", conversation_id):
+        attachment, stream = open_attachment(db, _storage(), conversation_id, attachment_id, user)
+    _audit(
+        request,
+        user,
+        AuditAction.MESSAGE_ATTACHMENT_OPENED,
+        "message_attachment",
+        attachment.id,
+        metadata={"conversation_id": str(conversation_id), "attachment_kind": attachment.kind},
+    )
+    # Photos and voice notes show in the chat; a PDF is downloaded.
+    disposition = "inline" if attachment.kind in {"image", "audio"} else "attachment"
+    return StreamingResponse(
+        stream,
+        media_type=attachment.content_type,
+        headers={
+            "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(attachment.filename, safe='')}",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+            "Content-Length": str(attachment.file_size),
+        },
     )
 
 

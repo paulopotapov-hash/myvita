@@ -129,7 +129,7 @@ export function BookingFlowPage() {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
       <div>
-        <h1 className="text-2xl font-semibold text-slate-900">Marcar consulta</h1>
+        <h1 className="text-3xl font-bold tracking-tight text-slate-900">Marcar consulta</h1>
         <p className="text-sm text-slate-500" aria-live="polite">Passo {step + 1} de {stepLabels.length}</p>
         <ol aria-label="Passos" className="mt-2 flex gap-1">
           {stepLabels.map((label, index) => (
@@ -229,7 +229,7 @@ export function BookingFlowPage() {
         )}
 
         {step === 4 && byRequest && type && preferences && (
-          <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4">
+          <div className="flex flex-col gap-4 rounded-2xl bg-slate-50 p-4">
             <dl className="grid gap-2 text-sm sm:grid-cols-[10rem_1fr]">
               <dt className="text-slate-500">Consulta</dt><dd className="font-medium">{type.name} ({type.duration_minutes} min)</dd>
               <dt className="text-slate-500">Especialidade</dt><dd className="font-medium">{specialtyName.get(type.specialty_id) ?? '—'}</dd>
@@ -244,7 +244,7 @@ export function BookingFlowPage() {
         )}
 
         {step === 4 && !byRequest && type && slot && (
-          <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4">
+          <div className="flex flex-col gap-4 rounded-2xl bg-slate-50 p-4">
             <dl className="grid gap-2 text-sm sm:grid-cols-[10rem_1fr]">
               <dt className="text-slate-500">Consulta</dt><dd className="font-medium">{type.name} ({type.duration_minutes} min)</dd>
               <dt className="text-slate-500">Especialidade</dt><dd className="font-medium">{specialtyName.get(type.specialty_id) ?? '—'}</dd>

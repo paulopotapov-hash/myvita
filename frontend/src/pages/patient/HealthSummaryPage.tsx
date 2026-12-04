@@ -72,7 +72,7 @@ function MedicationCategory({ patientId }: { patientId: string }) {
     { label: 'Histórico', items: items.filter((item) => item.status !== 'active') },
   ]
   return (
-    <section aria-labelledby="history-medication" className="rounded-xl border border-slate-200 bg-white p-5">
+    <section aria-labelledby="history-medication" className="rounded-2xl bg-slate-50 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="history-medication" className="text-base font-semibold text-slate-900">Medicação</h2>
         <Link to="/patient/medicacao" className="text-sm font-medium text-teal-700 hover:underline">Ver, declarar ou alterar</Link>
@@ -105,7 +105,7 @@ function MedicationCategory({ patientId }: { patientId: string }) {
 
 function SummaryCard({ id, title, link, children }: { id: string; title: string; link: { to: string; label: string }; children: React.ReactNode }) {
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-5">
+    <section aria-labelledby={id} className="flex flex-col gap-3 rounded-2xl bg-slate-50 p-5">
       <h2 id={id} className="text-base font-semibold text-slate-900">{title}</h2>
       <div className="flex-1 text-sm text-slate-700">{children}</div>
       {link.to.startsWith('#') ? (

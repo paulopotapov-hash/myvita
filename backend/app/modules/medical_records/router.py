@@ -1,28 +1,47 @@
 import uuid
 from collections.abc import Iterable
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.audit import audit_denials, record_access
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.models import AuditAction, MedicalRecord, MedicalRecordVisibility, Staff, User, UserRole
+from app.models import (
+    AuditAction,
+    MedicalRecord,
+    MedicalRecordAddendum,
+    MedicalRecordVisibility,
+    Staff,
+    User,
+    UserRole,
+)
+from app.modules.medical_records import drafts
 from app.modules.medical_records.schemas import (
+    AddendumCreateRequest,
+    AddendumPublic,
+    DraftCreateRequest,
+    DraftFinalizeRequest,
+    DraftPublic,
+    DraftUpdateRequest,
     MedicalRecordCreateRequest,
     MedicalRecordOut,
     MedicalRecordPatientView,
     MedicalRecordPublic,
     MedicalRecordRevisionPublic,
+    MedicalRecordSignRequest,
     MedicalRecordUpdateRequest,
     MedicalRecordVisibilityRequest,
 )
 from app.modules.medical_records.service import (
+    add_addendum,
+    addenda_for,
     create_record,
     get_record,
     list_records,
     list_revisions,
     share_record,
+    sign_record,
     unshare_record,
     update_record,
 )
@@ -45,24 +64,38 @@ def _records_public(
     db: Session, records: list[MedicalRecord], user: User
 ) -> list[MedicalRecordPublic | MedicalRecordPatientView]:
     """Explicit per-audience schemas (P2.5): patients never get staff ids, versions or sharing metadata."""
+    addenda = addenda_for(db, [record.id for record in records])
+    names = _staff_names(
+        db,
+        [record.author_staff_id for record in records]
+        + [record.signed_by_staff_id for record in records]
+        + [record.visibility_changed_by_staff_id for record in records]
+        + [addendum.author_staff_id for rows in addenda.values() for addendum in rows],
+    )
+
+    def addenda_public(record: MedicalRecord) -> list[AddendumPublic]:
+        return [_addendum_public(addendum, names) for addendum in addenda.get(record.id, [])]
+
+    def signer(record: MedicalRecord) -> str | None:
+        if record.signed_by_staff_id is None:
+            return None
+        return names.get(record.signed_by_staff_id, _UNKNOWN_AUTHOR)
+
     if user.role == UserRole.PATIENT:
-        names = _staff_names(db, [record.author_staff_id for record in records])
         return [
             MedicalRecordPatientView(
                 id=record.id,
                 author_name=names.get(record.author_staff_id, _UNKNOWN_AUTHOR),
                 title=record.title,
                 content=record.content,
+                signed_at=record.signed_at,
+                signed_by_name=signer(record),
+                addenda=addenda_public(record),
                 created_at=record.created_at,
                 updated_at=record.updated_at,
             )
             for record in records
         ]
-    names = _staff_names(
-        db,
-        [record.author_staff_id for record in records]
-        + [record.visibility_changed_by_staff_id for record in records if record.visibility_changed_by_staff_id],
-    )
     return [
         MedicalRecordPublic(
             id=record.id,
@@ -80,11 +113,25 @@ def _records_public(
                 else None
             ),
             version=record.version,
+            status=("unsigned" if record.signed_at is None else "amended" if addenda.get(record.id) else "signed"),
+            signed_at=record.signed_at,
+            signed_by_name=signer(record),
+            content_hash=record.content_hash,
+            addenda=addenda_public(record),
             created_at=record.created_at,
             updated_at=record.updated_at,
         )
         for record in records
     ]
+
+
+def _addendum_public(addendum: MedicalRecordAddendum, names: dict[uuid.UUID, str]) -> AddendumPublic:
+    return AddendumPublic(
+        id=addendum.id,
+        author_name=names.get(addendum.author_staff_id, _UNKNOWN_AUTHOR),
+        content=addendum.content,
+        created_at=addendum.created_at,
+    )
 
 
 def _audit(
@@ -219,3 +266,123 @@ def revisions(
         )
         for row in rows
     ]
+
+
+# --- Internal clinical signature and addenda ----------------------------------------------------
+
+
+@router.post("/medical-records/{record_id}/sign", response_model=MedicalRecordOut)
+def sign(
+    record_id: uuid.UUID,
+    payload: MedicalRecordSignRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> MedicalRecordPublic | MedicalRecordPatientView:
+    """The author signs the version they reviewed. From then on the note is immutable."""
+    with audit_denials(request, user, "medical_record", record_id):
+        record = sign_record(db, record_id, payload.expected_version, user)
+    _audit(request, user, AuditAction.MEDICAL_RECORD_SIGNED, record)
+    return _records_public(db, [record], user)[0]
+
+
+@router.post("/medical-records/{record_id}/addenda", response_model=MedicalRecordOut, status_code=201)
+def create_addendum(
+    record_id: uuid.UUID,
+    payload: AddendumCreateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> MedicalRecordPublic | MedicalRecordPatientView:
+    """Correct or complete a signed note without changing its signed text."""
+    with audit_denials(request, user, "medical_record", record_id):
+        record, _addendum = add_addendum(db, record_id, payload.content, user)
+    _audit(request, user, AuditAction.MEDICAL_RECORD_ADDENDUM_CREATED, record)
+    return _records_public(db, [record], user)[0]
+
+
+# --- Autosaved drafts (author only) -------------------------------------------------------------
+
+
+@router.get("/patients/{patient_id}/medical-record-drafts", response_model=list[DraftPublic])
+def list_own_drafts(
+    patient_id: uuid.UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[DraftPublic]:
+    with audit_denials(request, user, "medical_record_draft", patient_id):
+        rows = drafts.list_drafts(db, patient_id, user)
+    return [DraftPublic.model_validate(row) for row in rows]
+
+
+@router.post("/patients/{patient_id}/medical-record-drafts", response_model=DraftPublic)
+def open_draft(
+    patient_id: uuid.UUID,
+    payload: DraftCreateRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> DraftPublic:
+    """Open the caller's draft for this patient and consultation: 201 if created, 200 if resumed."""
+    with audit_denials(request, user, "medical_record_draft", patient_id):
+        draft, created = drafts.open_or_create_draft(db, patient_id, payload, user)
+    response.status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
+    return DraftPublic.model_validate(draft)
+
+
+@router.patch("/medical-record-drafts/{draft_id}", response_model=DraftPublic)
+def autosave_draft(
+    draft_id: uuid.UUID,
+    payload: DraftUpdateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> DraftPublic:
+    """Autosave. 409 when `expected_version` is not the stored version: nothing is overwritten."""
+    with audit_denials(request, user, "medical_record_draft", draft_id):
+        draft = drafts.save_draft(db, draft_id, payload, user)
+    return DraftPublic.model_validate(draft)
+
+
+@router.post("/medical-record-drafts/{draft_id}/discard", status_code=204)
+def discard_draft(
+    draft_id: uuid.UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> Response:
+    with audit_denials(request, user, "medical_record_draft", draft_id):
+        draft = drafts.discard_draft(db, draft_id, user)
+    record_access(
+        request,
+        user,
+        AuditAction.MEDICAL_RECORD_DRAFT_DISCARDED,
+        "medical_record_draft",
+        draft.id,
+        metadata={"patient_id": draft.patient_id},
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/medical-record-drafts/{draft_id}/finalize", response_model=MedicalRecordOut)
+def finalize_draft(
+    draft_id: uuid.UUID,
+    payload: DraftFinalizeRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> MedicalRecordPublic | MedicalRecordPatientView:
+    """Save the draft as a clinical note, exactly once (201). A retry returns the same note (200)."""
+    with audit_denials(request, user, "medical_record_draft", draft_id):
+        record, created = drafts.finalize_draft(db, draft_id, payload, user)
+    if created:
+        _audit(request, user, AuditAction.MEDICAL_RECORD_CREATED, record)
+        if record.patient_visibility == MedicalRecordVisibility.SHARED:
+            _audit(request, user, AuditAction.MEDICAL_RECORD_SHARED, record, previous=MedicalRecordVisibility.INTERNAL)
+        if record.signed_at is not None:
+            _audit(request, user, AuditAction.MEDICAL_RECORD_SIGNED, record)
+    response.status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
+    return _records_public(db, [record], user)[0]

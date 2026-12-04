@@ -14,6 +14,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -74,6 +75,11 @@ class MedicalRecord(Base):
             "(visibility_changed_by_staff_id IS NULL) = (visibility_changed_at IS NULL))",
             name="ck_medical_records_visibility_decision",
         ),
+        CheckConstraint(
+            "(signed_at IS NULL AND signed_by_staff_id IS NULL AND content_hash IS NULL) OR "
+            "(signed_at IS NOT NULL AND signed_by_staff_id IS NOT NULL AND content_hash IS NOT NULL)",
+            name="ck_medical_records_signature_complete",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -98,6 +104,14 @@ class MedicalRecord(Base):
     visibility_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     visibility_changed_by_staff_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    # Internal clinical signature (NOT a qualified electronic signature): once set,
+    # title/content/author are immutable (trigger medical_records_signed_immutable);
+    # corrections are addenda. The hash covers the signed content and its attribution.
+    signed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    signed_by_staff_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("staff.id", ondelete="RESTRICT"), nullable=True
+    )
+    content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -143,3 +157,83 @@ class MedicalRecordRevision(Base):
     )
 
     record = relationship("MedicalRecord", back_populates="revisions")
+
+
+class MedicalRecordAddendum(Base):
+    """A correction or addition to a SIGNED record. Append-only (database trigger
+    medical_record_addenda_append_only): the signed text is never edited, it is amended."""
+
+    __tablename__ = "medical_record_addenda"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    record_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("medical_records.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    clinic_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("clinics.id", ondelete="RESTRICT"), nullable=False
+    )
+    author_staff_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("staff.id", ondelete="RESTRICT"), nullable=False
+    )
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class MedicalRecordDraft(Base):
+    """A professional's unsaved clinical note, autosaved on the server (never in the browser).
+
+    Private to its author: it is not a medical record, is never visible to the patient or
+    to colleagues, and only becomes a record through `finalize` (exactly once: the draft
+    then keeps the id of the record it produced, so a retried finalize returns the same
+    record). `version` is the optimistic-concurrency token of the autosave.
+    """
+
+    __tablename__ = "medical_record_drafts"
+    __table_args__ = (
+        # One open draft per author, patient and consultation context.
+        Index(
+            "uq_medical_record_drafts_open_no_appointment",
+            "author_staff_id",
+            "patient_id",
+            unique=True,
+            postgresql_where=text("appointment_id IS NULL AND finalized_record_id IS NULL"),
+        ),
+        Index(
+            "uq_medical_record_drafts_open_appointment",
+            "author_staff_id",
+            "patient_id",
+            "appointment_id",
+            unique=True,
+            postgresql_where=text("appointment_id IS NOT NULL AND finalized_record_id IS NULL"),
+        ),
+        Index("ix_medical_record_drafts_clinic_patient", "clinic_id", "patient_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    clinic_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("clinics.id", ondelete="RESTRICT"), nullable=False
+    )
+    patient_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("patients.id", ondelete="RESTRICT"), nullable=False
+    )
+    author_staff_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("staff.id", ondelete="RESTRICT"), nullable=False
+    )
+    appointment_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("appointments.id", ondelete="RESTRICT"), nullable=True
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False, default="", server_default="")
+    content: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    finalized_record_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("medical_records.id", ondelete="RESTRICT"), nullable=True
+    )
+    finalized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )

@@ -10,6 +10,7 @@ __pycache__/
 coverage.xml
 htmlcov/
 tests/
+dev_only/
 pyproject.toml
 requirements.txt
 SECURITY-EXCEPTIONS.md

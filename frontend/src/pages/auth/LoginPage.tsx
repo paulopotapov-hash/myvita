@@ -1,18 +1,24 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { Button } from '../../components/Button'
+import { LoadingSpinner } from '../../components/LoadingSpinner'
 import { TextField } from '../../components/TextField'
 import { useLogin, useVerifyMfa } from '../../hooks/useAuthMutations'
 import { useFocusFirstInvalid } from '../../hooks/useFocusFirstInvalid'
 import { useSession } from '../../hooks/useSession'
+import { useLocalDemoMode, useLocalDemoStatus } from '../../hooks/useLocalDemoMode'
 import { toUserMessage } from '../../lib/errorMessages'
 import { safePostLoginPath } from '../../lib/navigation'
 import { loginSchema, mfaVerificationCodeSchema, zodErrorsToRecord } from '../../lib/validation'
 import { AuthLayout } from '../../layouts/AuthLayout'
 import { isMfaChallenge } from '../../types/api'
 
+const DemoLoginPage = import.meta.env.DEV ? lazy(() => import('./DemoLoginPage').then((module) => ({ default: module.DemoLoginPage }))) : null
+
 export function LoginPage() {
   const { user } = useSession()
+  const demoEnabled = useLocalDemoMode()
+  const demoStatus = useLocalDemoStatus()
   const location = useLocation()
   const login = useLogin()
   const verifyMfa = useVerifyMfa()
@@ -29,6 +35,9 @@ export function LoginPage() {
     const redirectTo = safePostLoginPath(location.state, user.role)
     return <Navigate to={redirectTo} replace />
   }
+
+  if (demoEnabled === null) return <LoadingSpinner />
+  if (demoEnabled && DemoLoginPage) return <Suspense fallback={<LoadingSpinner />}><DemoLoginPage /></Suspense>
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
@@ -99,6 +108,13 @@ export function LoginPage() {
 
   return (
     <AuthLayout title="Iniciar sessão" subtitle="Acede à tua conta myVita">
+      {import.meta.env.DEV && demoStatus.isError && (
+        // Development only: say why the local DEMO profiles are not offered instead of silently hiding them.
+        <div role="status" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <p>Não foi possível verificar o modo DEMO local: {toUserMessage(demoStatus.error)}</p>
+          <button type="button" className="mt-1 font-medium underline" onClick={() => demoStatus.refetch()}>Tentar novamente</button>
+        </div>
+      )}
       <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         <TextField
           label="Email"

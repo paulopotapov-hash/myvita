@@ -8,14 +8,14 @@ const SIZES: Record<LogoSize, string> = {
   auth: 'h-8',
 }
 
-/** Renders the supplied, unchanged 1024×1024 JPEG logo from public/. */
+/** The myVita mark in the website's blue (public/logo-azul.png, recoloured from the supplied logo.jpg). */
 export function Logo({ alt = '', className, size = 'header' }: { alt?: string; className?: string; size?: LogoSize }) {
   const [failed, setFailed] = useState(false)
   if (failed) return null
 
   return (
     <img
-      src="/logo.jpg"
+      src="/logo-azul.png"
       alt={alt}
       className={`inline-block max-w-full ${SIZES[size]} ${className ?? ''}`}
       draggable={false}

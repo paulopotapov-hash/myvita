@@ -1,12 +1,16 @@
+import { clinicInputValue, clockError, resolveClinicInput } from '../scheduling/calendarTime'
 import { AppointmentRequestsPanel } from '../../components/AppointmentRequestsPanel'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { AppointmentStatusBadge } from '../../components/AppointmentStatusBadge'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { ClinicalSelect } from '../../components/ClinicalSelect'
 import { Button } from '../../components/Button'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
-import { LoadingSpinner } from '../../components/LoadingSpinner'
+import { Icon } from '../../components/Icon'
+import { CalendarLeaf, daysAwayLabel } from '../../components/CalendarLeaf'
+import { PatientAvatar } from '../../components/PatientAvatar'
 import { Modal } from '../../components/Modal'
 import { TextField } from '../../components/TextField'
 import { useFocusFirstInvalid } from '../../hooks/useFocusFirstInvalid'
@@ -14,6 +18,9 @@ import { useAppointment, useAppointmentsPage, useCancelAppointment, useCreateApp
 import { useSession } from '../../hooks/useSession'
 import { ApiError } from '../../lib/apiClient'
 import { toUserMessage } from '../../lib/errorMessages'
+import { addDays, clinicToday, formatClinicDay, formatClinicTime } from '../../lib/clinicTime'
+import { useDebouncedValue } from '../../hooks/useDebouncedValue'
+import { useAppointmentList } from '../../hooks/useHyperspace'
 import { formatDateTime } from '../../lib/formatDate'
 import { appointmentCreateSchema, appointmentUpdateSchema, zodErrorsToRecord } from '../../lib/validation'
 import type { AppointmentView, PatientSummary } from '../../types/api'
@@ -24,7 +31,16 @@ export function AppointmentsPage() {
   const canHandleReason = user?.role === 'staff' && (user.staff_role === 'doctor' || user.staff_role === 'nurse')
   const [page, setPage] = useState(1)
   const pageSize = 20
-  const appointments = useAppointmentsPage(page, pageSize)
+  const [statusFilter, setStatusFilter] = useState<'all' | AppointmentView['status']>('all')
+  const [creating, setCreating] = useState(false)
+  const [search, setSearch] = useState('')
+  const [period, setPeriod] = useState<Period>('all')
+  const [professional, setProfessional] = useState('')
+  const term = useDebouncedValue(search.trim())
+  const appointments = useAppointmentsPage(page, pageSize, canCreate ? {
+    search: term, staffId: professional, ...periodRange(period),
+    statuses: statusFilter === 'all' ? undefined : [statusFilter],
+  } : undefined)
   const appointmentRows = appointments.data?.items
   const total = appointments.data?.total ?? 0
   const pages = Math.max(1, Math.ceil(total / pageSize))
@@ -45,74 +61,113 @@ export function AppointmentsPage() {
     setSelected(target)
   }, [linkedId, linkedOnPage, linkedAppointment.data])
   const [feedback, setFeedback] = useState('')
-  const [statusFilter, setStatusFilter] = useState<'all' | AppointmentView['status']>('all')
+
 
   const staffNameById = useMemo(() => new Map((staff.data ?? []).map((entry) => [entry.id, entry.full_name])), [staff.data])
   const patientNameById = useMemo(() => new Map((patients.data ?? []).map((entry) => [entry.id, entry.full_name])), [patients.data])
   const visibleAppointments = (appointmentRows ?? []).filter((appointment) => statusFilter === 'all' || appointment.status === statusFilter)
 
-  return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold text-slate-900">{user?.role === 'patient' ? 'As minhas consultas' : 'Consultas'}</h1>
-      {feedback && <p role="status" className="text-sm text-teal-700">{feedback}</p>}
-      <AppointmentRequestsPanel />
-      {canCreate && <CreateAppointmentForm canHandleReason={canHandleReason} />}
-      <label className="flex max-w-xs flex-col gap-1 text-sm font-medium text-slate-700">
-        Filtrar por estado
-        <select aria-label="Filtrar consultas por estado" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)} className="rounded-md border border-slate-300 px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-teal-700">
-          <option value="all">Todos os estados</option>
-          <option value="scheduled">Agendada</option>
-          <option value="confirmed">Confirmada</option>
-          <option value="completed">Concluída</option>
-          <option value="cancelled">Cancelada</option>
-          <option value="no_show">Faltou</option>
-        </select>
-      </label>
+  const showSkeleton = appointments.isLoading
+  const sorted = [...visibleAppointments].sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at))
+  const count = appointments.data ? total : null
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6">
-        {appointments.isLoading && <LoadingSpinner />}
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-8">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900">{user?.role === 'patient' ? 'As minhas consultas' : 'Consultas'}</h1>
+          <p className="mt-1 h-6 text-base text-slate-500">{count === null ? '' : count === 1 ? '1 consulta' : `${count} consultas`}</p>
+        </div>
+        {canCreate && <Button onClick={() => setCreating(true)}>Nova consulta</Button>}
+      </header>
+      {feedback && <p role="status" className="text-sm font-medium text-teal-700">{feedback}</p>}
+      {canCreate && <NextAppointmentHero onOpen={setSelected} />}
+      <AppointmentRequestsPanel hideWhenEmpty />
+      {creating && canCreate && <Modal drawer titleId="create-visit" onClose={() => setCreating(false)}>
+        <div className="mb-6 flex items-center justify-between"><h2 id="create-visit" className="text-2xl font-bold tracking-tight">Nova consulta</h2>
+          <Button variant="secondary" onClick={() => setCreating(false)}>Fechar</Button></div>
+        <CreateAppointmentForm canHandleReason={canHandleReason} onCreated={() => { setCreating(false); setFeedback('Consulta marcada com sucesso.') }} />
+      </Modal>}
+      <section aria-label="Lista de consultas" className="flex flex-col gap-6">
+      {canCreate && (
+        <div role="group" aria-label="Período" className="inline-flex w-fit flex-wrap gap-1 rounded-full bg-slate-100 p-1">
+          {PERIODS.map((option) => (
+            <button key={option.key} type="button" aria-pressed={period === option.key} onClick={() => { setPeriod(option.key); setPage(1) }}
+              className={`min-h-10 rounded-full px-5 text-[0.9375rem] font-semibold ${period === option.key ? 'bg-white text-slate-900 shadow-[0_1px_3px_rgba(0,0,0,0.1)]' : 'text-slate-600 hover:text-slate-900'}`}>
+              {option.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="grid items-end gap-4 sm:grid-cols-3">
+      {canCreate && <>
+        <TextField label="Pesquisar paciente" type="search" maxLength={100} placeholder="Nome do paciente" value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} />
+        <ClinicalSelect label="Filtrar por profissional" value={professional} onValueChange={value => { setProfessional(value); setPage(1) }}
+          options={[{ value: '', label: 'Todos os profissionais' }, ...(staff.data ?? []).map(s => ({value: s.id, label: s.full_name}))]} />
+      </>}
+      <ClinicalSelect label="Filtrar por estado" ariaLabel="Filtrar consultas por estado" value={statusFilter}
+        onValueChange={(value) => { setStatusFilter(value as typeof statusFilter); setPage(1) }}
+        options={[
+          { value: 'all', label: 'Todos os estados' },
+          { value: 'scheduled', label: 'Agendada' },
+          { value: 'confirmed', label: 'Confirmada' },
+          { value: 'completed', label: 'Concluída' },
+          { value: 'cancelled', label: 'Cancelada' },
+          { value: 'no_show', label: 'Faltou' },
+        ]} />
+      </div>
+
+      {/* The list keeps its place while filters refetch: it only dims, nothing jumps. */}
+      <div className={`transition-opacity ${appointments.isFetching && !appointments.isLoading ? 'opacity-60' : ''}`} aria-busy={appointments.isFetching}>
+        {showSkeleton && <ListSkeleton />}
         {appointments.isError && <ErrorState message={toUserMessage(appointments.error)} onRetry={() => appointments.refetch()} />}
-        {appointments.isFetching && !appointments.isLoading && <p role="status" className="text-sm text-slate-500">A atualizar consultas…</p>}
         {appointmentRows && appointmentRows.length === 0 && !appointments.isLoading && (
-          <EmptyState title="Sem consultas" description="Ainda não existem consultas para mostrar." />
+          <EmptyState title="Sem consultas" description={period !== 'all' || term || professional || statusFilter !== 'all' ? 'Experimenta alterar os filtros.' : 'Ainda não existem consultas para mostrar.'} />
         )}
         {appointmentRows && appointmentRows.length > 0 && visibleAppointments.length === 0 && <EmptyState title="Sem consultas neste estado" description="Experimenta outro filtro." />}
-        {visibleAppointments.length > 0 && !appointments.isLoading && (
-          <ul className="flex flex-col divide-y divide-slate-100">
-            {visibleAppointments.map((appointment) => (
-              <li key={appointment.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                <div>
-                  <p className="font-medium text-slate-900">{formatDateTime(appointment.scheduled_at)}</p>
-                  <p className="text-sm text-slate-500">
-                    {appointment.view === 'patient'
-                      ? `Com ${appointment.staff_name}`
-                      : `${patientNameById.get(appointment.patient_id) ?? 'Paciente'} — ${staffNameById.get(appointment.staff_id) ?? 'profissional'}`}
-                  </p>
-                  {appointment.reason && <p className="text-sm text-slate-600">{appointment.reason}</p>}
-                </div>
-                <div className="flex items-center gap-3">
-                  <AppointmentStatusBadge status={appointment.status} />
-                  <Button variant="secondary" onClick={() => setSelected(appointment)}>Detalhes</Button>
-                </div>
-              </li>
-            ))}
+        {sorted.length > 0 && !appointments.isLoading && (
+          <ul className="divide-y divide-slate-200/70 border-y border-slate-200/70">
+            {sorted.map((appointment) => {
+              const staffView = appointment.view === 'patient' ? null : appointment
+              const patientName = staffView ? staffView.patient_name ?? patientNameById.get(staffView.patient_id) ?? 'Paciente' : null
+              const staffName = appointment.staff_name ?? (staffView ? staffNameById.get(staffView.staff_id) : null) ?? 'Profissional'
+              const inactive = appointment.status === 'cancelled' || appointment.status === 'no_show'
+              return (
+                <li key={appointment.id} onClick={() => setSelected(appointment)} className={`-mx-3 flex cursor-pointer items-center gap-4 rounded-2xl px-3 py-4 hover:bg-slate-50 ${inactive ? 'opacity-60' : ''}`}>
+                  <CalendarLeaf iso={appointment.scheduled_at} />
+                  {staffView && patientName && canCreate && <span className="hidden sm:block"><PatientAvatar patientId={staffView.patient_id} name={patientName} size="lg" /></span>}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-base font-semibold text-slate-900">{patientName ?? `Com ${staffName}`}</span>
+                    <span className="block truncate text-[0.9375rem] text-slate-500 first-letter:uppercase">
+                      {formatClinicDay(appointment.scheduled_at)} · {formatClinicTime(appointment.scheduled_at)} · {appointment.duration_minutes} min{patientName ? ` · ${staffName}` : ''}
+                    </span>
+                    {appointment.reason && <span className="block truncate text-sm text-slate-400">{appointment.reason}</span>}
+                  </span>
+                  <span className="hidden md:block"><AppointmentStatusBadge status={appointment.status} /></span>
+                  <button type="button" className="inline-flex items-center gap-1 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-semibold text-teal-700 hover:bg-teal-50" onClick={(event) => { event.stopPropagation(); setSelected(appointment) }}>
+                    Detalhes<Icon name="forward" className="h-4 w-4" />
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         )}
         {total > pageSize && (
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
             <Button variant="secondary" disabled={page === 1} onClick={() => setPage((value) => value - 1)}>Anterior</Button>
             <span className="text-sm text-slate-500">Página {page} de {pages}</span>
             <Button variant="secondary" disabled={page >= pages} onClick={() => setPage((value) => value + 1)}>Seguinte</Button>
           </div>
         )}
+      </div>
       </section>
       {selected && (
         <AppointmentDetailDialog
           appointment={appointmentRows?.find((appointment) => appointment.id === selected.id) ?? selected}
           canEdit={canCreate}
           canHandleReason={canHandleReason}
-          patientName={selected.view === 'patient' ? 'O próprio paciente' : patientNameById.get(selected.patient_id) ?? 'Paciente'}
-          staffName={selected.view === 'patient' ? selected.staff_name : staffNameById.get(selected.staff_id) ?? 'Profissional'}
+          patientName={selected.view === 'patient' ? 'O próprio paciente' : selected.patient_name ?? patientNameById.get(selected.patient_id) ?? 'Paciente'}
+          staffName={selected.view === 'patient' ? selected.staff_name : selected.staff_name ?? staffNameById.get(selected.staff_id) ?? 'Profissional'}
           onClose={() => setSelected(null)}
           onSuccess={(message) => { setFeedback(message); setSelected(null) }}
           onConflict={() => { void appointments.refetch() }}
@@ -135,10 +190,7 @@ function AppointmentDetailDialog({ appointment, canEdit, canHandleReason, patien
   const cancelAppointment = useCancelAppointment()
   const updateAppointment = useUpdateAppointment()
   const [duration, setDuration] = useState(String(appointment.duration_minutes))
-  const [scheduledAt, setScheduledAt] = useState(() => {
-    const date = new Date(appointment.scheduled_at)
-    return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
-  })
+  const [scheduledAt, setScheduledAt] = useState(() => clinicInputValue(appointment.scheduled_at))
   const [reason, setReason] = useState(appointment.reason ?? '')
   const [message, setMessage] = useState('')
   const [scheduleErrors, setScheduleErrors] = useState<Record<string, string>>({})
@@ -162,21 +214,22 @@ function AppointmentDetailDialog({ appointment, canEdit, canHandleReason, patien
     setMessage('')
     const result = appointmentUpdateSchema.safeParse({ duration_minutes: duration, reason })
     const errors: Record<string, string> = result.success ? {} : zodErrorsToRecord(result.error)
-    if (!scheduledAt || Number.isNaN(new Date(scheduledAt).getTime())) errors.scheduled_at = 'Escolhe data e hora.'
+    const instant = resolveClinicInput(scheduledAt, appointment.scheduled_at)
+    if (!instant) errors.scheduled_at = clockError
     setScheduleErrors(errors)
-    if (!result.success || errors.scheduled_at) return
+    if (!result.success || !instant) return
     updateAppointment.mutate(
-      { id: appointment.id, payload: { scheduled_at: new Date(scheduledAt).toISOString(), duration_minutes: result.data.duration_minutes, ...(canHandleReason ? { reason: result.data.reason || null } : {}) } },
+      { id: appointment.id, payload: { scheduled_at: instant, duration_minutes: result.data.duration_minutes, ...(canHandleReason ? { reason: result.data.reason || null } : {}) } },
       { onSuccess: () => onSuccess('Consulta atualizada.'), onError: conflictAwareError },
     )
   }
 
   return (
     <>
-      <Modal titleId="appointment-detail-title" onClose={onClose}>
+      <Modal drawer titleId="appointment-detail-title" onClose={onClose}>
         <div className="flex items-start justify-between gap-4">
-          <div><h2 id="appointment-detail-title" className="text-lg font-semibold">Detalhe da consulta</h2><p className="text-sm text-slate-500">{formatDateTime(appointment.scheduled_at)}</p></div>
-          <button type="button" aria-label="Fechar detalhes" onClick={onClose} className="rounded px-2 py-1 text-slate-500 hover:bg-slate-100">×</button>
+          <div><h2 id="appointment-detail-title" className="text-2xl font-bold tracking-tight">Detalhe da consulta</h2><p className="mt-1 text-base text-slate-500">{formatDateTime(appointment.scheduled_at)}</p></div>
+          <button type="button" aria-label="Fechar detalhes" onClick={onClose} className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200"><Icon name="close" className="h-4 w-4" /></button>
         </div>
         <dl className="mt-5 grid gap-4 sm:grid-cols-2">
           <div><dt className="text-sm text-slate-500">Estado</dt><dd className="mt-1"><AppointmentStatusBadge status={appointment.status} /></dd></div>
@@ -233,7 +286,7 @@ function AppointmentDetailDialog({ appointment, canEdit, canHandleReason, patien
   )
 }
 
-function CreateAppointmentForm({ canHandleReason }: { canHandleReason: boolean }) {
+function CreateAppointmentForm({ canHandleReason, onCreated }: { canHandleReason: boolean; onCreated: () => void }) {
   const createAppointment = useCreateAppointment()
   const staff = useStaff()
   const [patientSearch, setPatientSearch] = useState('')
@@ -246,7 +299,7 @@ function CreateAppointmentForm({ canHandleReason }: { canHandleReason: boolean }
   const [selectedPatient, setSelectedPatient] = useState<PatientSummary | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const formRef = useFocusFirstInvalid(fieldErrors)
-  const [justCreated, setJustCreated] = useState(false)
+
 
   function update<K extends keyof typeof form>(key: K, value: string) {
     setForm((prev) => ({ ...prev, [key]: value }))
@@ -254,21 +307,26 @@ function CreateAppointmentForm({ canHandleReason }: { canHandleReason: boolean }
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
-    setJustCreated(false)
+
     const result = appointmentCreateSchema.safeParse(form)
     if (!result.success) {
       setFieldErrors(zodErrorsToRecord(result.error))
       return
     }
+    const instant = resolveClinicInput(result.data.scheduled_at)
+    if (!instant) {
+      setFieldErrors({ scheduled_at: clockError })
+      return
+    }
     setFieldErrors({})
     createAppointment.mutate(
-      { ...result.data, scheduled_at: new Date(result.data.scheduled_at).toISOString(), ...(canHandleReason && result.data.reason ? { reason: result.data.reason } : {}) },
+      { ...result.data, scheduled_at: instant, ...(canHandleReason && result.data.reason ? { reason: result.data.reason } : {}) },
       {
         onSuccess: () => {
           setForm({ patient_id: '', staff_id: '', scheduled_at: '', duration_minutes: '30', reason: '' })
           setSelectedPatient(null)
           setPatientSearch('')
-          setJustCreated(true)
+          onCreated()
         },
         onError: (error) => {
           if (error instanceof ApiError && error.fieldErrors) setFieldErrors(error.fieldErrors)
@@ -279,37 +337,21 @@ function CreateAppointmentForm({ canHandleReason }: { canHandleReason: boolean }
   }
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-6">
-      <h2 className="mb-4 text-lg font-medium text-slate-900">Marcar consulta</h2>
+    <section>
       <form ref={formRef} onSubmit={handleSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1">
-          <label htmlFor="patient-search" className="text-sm font-medium text-slate-700">Pesquisar paciente</label>
-          <input
-            type="search"
-            id="patient-search"
-            value={patientSearch}
-            onChange={(event) => { setPatientSearch(event.target.value); setPatientPage(1) }}
-            placeholder="Escreve o nome do paciente"
-            maxLength={100}
-            className="mb-2 rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-teal-600"
-          />
-          <select
-            id="patient"
-            aria-label="Paciente"
-            aria-invalid={Boolean(fieldErrors.patient_id)}
-            aria-describedby={fieldErrors.patient_id ? 'patient-error' : undefined}
-            value={form.patient_id}
-            onChange={(event) => {
-              const patientId = event.target.value
+          <ClinicalSelect id="patient" label="Paciente" value={form.patient_id} clearable
+            error={fieldErrors.patient_id} loading={patients.isLoading}
+            search={{ value: patientSearch, onChange: (value) => { setPatientSearch(value); setPatientPage(1) }, placeholder: 'Escreve o nome do paciente' }}
+            emptyMessage={patientSearch.trim() ? 'Não foram encontrados pacientes com esse nome.' : 'Pesquisa primeiro pelo nome…'}
+            onValueChange={(patientId) => {
               update('patient_id', patientId)
-              setSelectedPatient(patientResults.find((patient) => patient.id === patientId) ?? null)
+              setSelectedPatient(patientResults.find((patient) => patient.id === patientId) ?? (selectedPatient?.id === patientId ? selectedPatient : null))
             }}
-            className="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-teal-600"
-          >
-            <option value="">{patientSearch.trim() ? 'Escolhe um resultado…' : 'Pesquisa primeiro pelo nome…'}</option>
-            {selectedPatient && !patientResults.some((patient) => patient.id === selectedPatient.id) && <option value={selectedPatient.id}>{selectedPatient.full_name}</option>}
-            {patientResults.map((patient) => <option key={patient.id} value={patient.id}>{patient.full_name}</option>)}
-          </select>
+            options={[
+              ...(selectedPatient && !patientResults.some((patient) => patient.id === selectedPatient.id) ? [{ value: selectedPatient.id, label: selectedPatient.full_name }] : []),
+              ...patientResults.map((patient) => ({ value: patient.id, label: patient.full_name })),
+            ]} />
           {patients.isLoading && <p role="status" className="text-sm text-slate-500">A pesquisar pacientes…</p>}
           {patients.isError && <p role="alert" className="text-sm text-red-600">{toUserMessage(patients.error)}</p>}
           {!patients.isLoading && !patients.isError && patientSearch.trim() && patients.data?.total === 0 && <p className="text-sm text-slate-500">Não foram encontrados pacientes com esse nome.</p>}
@@ -321,19 +363,15 @@ function CreateAppointmentForm({ canHandleReason }: { canHandleReason: boolean }
             </div>
           )}
           {selectedPatient && <p className="text-xs text-slate-600">Paciente selecionado: {selectedPatient.full_name}</p>}
-          {fieldErrors.patient_id && <p id="patient-error" role="alert" className="text-sm text-red-600">{fieldErrors.patient_id}</p>}
         </div>
 
         <div className="flex flex-col gap-1">
-          <label htmlFor="staff" className="text-sm font-medium text-slate-700">Profissional</label>
-          <select id="staff" aria-invalid={Boolean(fieldErrors.staff_id)} aria-describedby={fieldErrors.staff_id ? 'staff-error' : undefined} value={form.staff_id} onChange={(event) => update('staff_id', event.target.value)} className="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-teal-600">
-            <option value="">Escolhe um profissional…</option>
-            {(staff.data ?? []).map((entry) => <option key={entry.id} value={entry.id}>{entry.full_name}</option>)}
-          </select>
+          <ClinicalSelect id="staff" label="Profissional" value={form.staff_id} error={fieldErrors.staff_id}
+            onValueChange={(value) => update('staff_id', value)} placeholder="Escolhe um profissional…"
+            options={[{ value: '', label: 'Escolhe um profissional…' }, ...(staff.data ?? []).map((entry) => ({ value: entry.id, label: entry.full_name }))]} />
           {staff.isLoading && <p role="status" className="text-sm text-slate-500">A carregar profissionais…</p>}
           {!staff.isLoading && !staff.isError && staff.data?.length === 0 && <p className="text-sm text-slate-500">Não há profissionais ativos para selecionar.</p>}
           {staff.isError && <p role="alert" className="text-sm text-red-600">{toUserMessage(staff.error)}</p>}
-          {fieldErrors.staff_id && <p id="staff-error" role="alert" className="text-sm text-red-600">{fieldErrors.staff_id}</p>}
         </div>
 
         <TextField label="Data e hora" type="datetime-local" value={form.scheduled_at} onChange={(event) => update('scheduled_at', event.target.value)} error={fieldErrors.scheduled_at} />
@@ -341,10 +379,73 @@ function CreateAppointmentForm({ canHandleReason }: { canHandleReason: boolean }
         {canHandleReason && <TextField label="Motivo (opcional)" value={form.reason} onChange={(event) => update('reason', event.target.value)} />}
         <div className="sm:col-span-2">
           {fieldErrors._root && <p role="alert" className="mb-2 text-sm text-red-600">{fieldErrors._root}</p>}
-          {justCreated && <p role="status" className="mb-2 text-sm text-teal-700">Consulta marcada com sucesso.</p>}
+
           <Button type="submit" isLoading={createAppointment.isPending}>Marcar consulta</Button>
         </div>
       </form>
     </section>
+  )
+}
+
+
+type Period = 'all' | 'today' | 'tomorrow' | 'week'
+
+const PERIODS: { key: Period; label: string }[] = [
+  { key: 'all', label: 'Todas' },
+  { key: 'today', label: 'Hoje' },
+  { key: 'tomorrow', label: 'Amanhã' },
+  { key: 'week', label: 'Próximos 7 dias' },
+]
+
+/** The server-side date filter (clinic days, inclusive) for a period chip. */
+function periodRange(period: Period): { from?: string; to?: string } {
+  const today = clinicToday()
+  if (period === 'today') return { from: today, to: today }
+  if (period === 'tomorrow') return { from: addDays(today, 1), to: addDays(today, 1) }
+  if (period === 'week') return { from: today, to: addDays(today, 6) }
+  return {}
+}
+
+/** The next scheduled or confirmed appointment, large, like the patient's page. */
+function NextAppointmentHero({ onOpen }: { onOpen: (appointment: AppointmentView) => void }) {
+  const today = clinicToday()
+  const upcoming = useAppointmentList({ from: today, to: addDays(today, 30), statuses: ['scheduled', 'confirmed'], pageSize: 50 })
+  const now = new Date().toISOString()
+  const next = [...(upcoming.data?.items ?? [])].filter((item) => item.scheduled_at >= now).sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at))[0]
+  if (!next) return null
+  const patientName = next.patient_name ?? 'Paciente'
+  return (
+    <section aria-labelledby="next-staff-appointment" className="flex flex-col gap-4 border-b border-slate-200/70 pb-8">
+      <h2 id="next-staff-appointment" className="text-sm font-semibold uppercase tracking-wide text-teal-700">Próxima consulta · {daysAwayLabel(next.scheduled_at)}</h2>
+      <div className="flex flex-wrap items-center gap-5">
+        <CalendarLeaf iso={next.scheduled_at} large />
+        <PatientAvatar patientId={next.patient_id} name={patientName} size="xl" />
+        <div className="min-w-0 flex-1">
+          <p className="text-2xl font-bold tracking-tight text-slate-900">{patientName}</p>
+          <p className="mt-0.5 text-lg text-slate-700 first-letter:uppercase">{formatClinicDay(next.scheduled_at)} · {formatClinicTime(next.scheduled_at)} · {next.duration_minutes} min</p>
+          <p className="mt-0.5 text-base text-slate-500">{[next.staff_name, next.reason].filter(Boolean).join(' · ')}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link to={`/app/pacientes/${next.patient_id}?consulta=${next.id}`} className="inline-flex min-h-11 items-center rounded-full bg-slate-900 px-5 text-base font-semibold text-white hover:bg-slate-700">Abrir ficha</Link>
+          <button type="button" onClick={() => onOpen(next)} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-slate-300 bg-white px-5 text-base font-semibold text-slate-900 hover:bg-slate-50">Detalhes<Icon name="forward" className="h-4 w-4" /></button>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function ListSkeleton() {
+  return (
+    <div aria-hidden="true" className="animate-pulse">
+      <div className="mb-3 h-4 w-40 rounded bg-slate-100" />
+      {[0, 1, 2, 3].map((index) => (
+        <div key={index} className="flex items-center gap-4 border-b border-slate-100 py-4">
+          <div className="h-10 w-14 rounded-lg bg-slate-100" />
+          <div className="h-10 w-10 rounded-full bg-slate-100" />
+          <div className="flex-1 space-y-2"><div className="h-4 w-1/3 rounded bg-slate-100" /><div className="h-3 w-1/4 rounded bg-slate-100" /></div>
+        </div>
+      ))}
+      <p className="sr-only" role="status">A carregar consultas…</p>
+    </div>
   )
 }

@@ -35,7 +35,7 @@ describe('navigationFor', () => {
   })
 
   it('gives clinic administrators team and account management, without clinical messaging', () => {
-    expect(labels('clinic_admin')).toEqual(['Início', 'Consultas', 'Pacientes', 'Agendas', 'Equipa', 'Contas', 'Notificações'])
+    expect(labels('clinic_admin')).toEqual(['Início', 'Consultas', 'Pacientes', 'Agendas', 'Equipa', 'Contas', 'Auditoria', 'Notificações'])
     expect(labels('staff', 'doctor')).not.toContain('Equipa')
   })
 })

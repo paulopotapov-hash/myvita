@@ -2,11 +2,14 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ApiError } from '../lib/apiClient'
 import { Button } from './Button'
+import { FormDrawer, SectionHeader } from './FormDrawer'
+import { RowMenu } from './RowMenu'
 import { ConfirmDialog } from './ConfirmDialog'
 import { EmptyState } from './EmptyState'
 import { ErrorState } from './ErrorState'
 import { LoadingSpinner } from './LoadingSpinner'
 import { TextField } from './TextField'
+import { RecordSignature } from './RecordSignature'
 import { useChangeRecordVisibility, useCreateMedicalRecord, useMedicalRecord, useMedicalRecords, useMedicalRecordRevisions, useUpdateMedicalRecord } from '../hooks/useClinicalData'
 import { useFocusFirstInvalid } from '../hooks/useFocusFirstInvalid'
 import { toUserMessage } from '../lib/errorMessages'
@@ -36,6 +39,7 @@ export function MedicalRecordsSection({ patientId, canWrite }: { patientId: stri
   const revisions = useMedicalRecordRevisions(selected?.id ?? '')
   const [form, setForm] = useState({ title: '', content: '', share_with_patient: false })
   const [message, setMessage] = useState('')
+  const [newOpen, setNewOpen] = useState(false)
   const [invalid, setInvalid] = useState<Record<string, string>>({})
   const formRef = useFocusFirstInvalid(invalid)
   const [leaveConfirmation, setLeaveConfirmation] = useState<(() => void) | null>(null)
@@ -51,6 +55,7 @@ export function MedicalRecordsSection({ patientId, canWrite }: { patientId: stri
   const saving = create.isPending || update.isPending
 
   function leaveEditor() {
+    setNewOpen(false)
     setSelected(null)
     setForm({ title: '', content: '', share_with_patient: false })
   }
@@ -99,17 +104,26 @@ export function MedicalRecordsSection({ patientId, canWrite }: { patientId: stri
   const selectedVisibleToPatient = selected !== null && selected.visibility !== 'internal'
 
   return (
-    <section aria-labelledby="records-title" className="rounded-xl border border-slate-200 bg-white p-6">
-      <h2 id="records-title" className="mb-4 text-lg font-medium">Registos clínicos</h2>
-      {canWrite && (
-        <form ref={formRef} className="mb-6 grid gap-3 border-b border-slate-100 pb-5" onSubmit={save} noValidate>
+    <section aria-labelledby="records-title" className="flex flex-col">
+      <SectionHeader id="records-title" title="Registos clínicos" action={canWrite && (
+        <Button onClick={() => { setSelected(null); setForm({ title: '', content: '', share_with_patient: false }); setMessage(''); setInvalid({}); setNewOpen(true) }}>Nova nota</Button>
+      )} />
+      {canWrite && !(newOpen || selected !== null) && message.includes('guardado') && (
+        <p role="status" className="mb-3 text-sm text-teal-700">{message}</p>
+      )}
+      {canWrite && (newOpen || selected !== null) && (
+        <FormDrawer
+          title={selected ? 'Editar registo' : 'Nova nota clínica'}
+          onClose={() => { if (formDirty && !saving) setLeaveConfirmation(() => leaveEditor); else leaveEditor() }}
+        >
+        <form ref={formRef} className="grid gap-4" onSubmit={save} noValidate>
           <TextField label="Título do registo" value={form.title} onChange={(event) => setForm((value) => ({ ...value, title: event.target.value }))} aria-invalid={Boolean(invalid.title)} aria-describedby={invalid.title ? 'record-form-message' : undefined} />
           <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">Conteúdo clínico
-            <textarea className="min-h-28 rounded-md border border-slate-300 px-3 py-2 font-normal" aria-invalid={Boolean(invalid.content)} aria-describedby={invalid.content ? 'record-form-message' : undefined} value={form.content} onChange={(event) => setForm((value) => ({ ...value, content: event.target.value }))} maxLength={20000} />
+            <textarea className="min-h-28 rounded-xl border border-slate-200 px-3.5 py-2.5 text-base font-normal" aria-invalid={Boolean(invalid.content)} aria-describedby={invalid.content ? 'record-form-message' : undefined} value={form.content} onChange={(event) => setForm((value) => ({ ...value, content: event.target.value }))} maxLength={20000} />
           </label>
           {selected ? (
             selectedVisibleToPatient && (
-              <p role="note" className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">
+              <p role="note" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
                 Este registo está visível para o paciente: as alterações que guardares ficam visíveis de imediato. Para o tornar interno, usa «Deixar de partilhar».
               </p>
             )
@@ -122,6 +136,7 @@ export function MedicalRecordsSection({ patientId, canWrite }: { patientId: stri
           <div className="flex flex-wrap items-center gap-3"><Button type="submit" isLoading={saving}>{selected ? 'Guardar alterações' : 'Criar registo'}</Button>{selected && <Button variant="secondary" disabled={saving} onClick={() => { if (formDirty) setLeaveConfirmation(() => leaveEditor); else leaveEditor() }}>Cancelar edição</Button>}</div>
           {message && <p id="record-form-message" role={message.includes('guardado') ? 'status' : 'alert'} className={`text-sm ${message.includes('guardado') ? 'text-teal-700' : 'text-red-700'}`}>{message}</p>}
         </form>
+        </FormDrawer>
       )}
       {visibilityMessage && (
         <p role={visibilityMessage.tone === 'ok' ? 'status' : 'alert'} className={`mb-3 text-sm ${visibilityMessage.tone === 'ok' ? 'text-teal-700' : 'text-red-700'}`}>{visibilityMessage.text}</p>
@@ -164,6 +179,9 @@ function RecordItem({ record, canWrite, linked, selected, onEdit, onVisibility, 
   onVisibility: (record: MedicalRecordPublic, share: boolean) => void
   revisions: ReturnType<typeof useMedicalRecordRevisions> | null
 }) {
+  // "Assinar" and "Nova adenda" live in the note's "⋯" menu; RecordSignature runs them.
+  const [signing, setSigning] = useState(false)
+  const [amending, setAmending] = useState(false)
   return (
     <li className={`py-4 ${linked ? '-mx-3 rounded-lg bg-teal-50 px-3 ring-2 ring-teal-600' : ''}`} aria-current={linked ? 'true' : undefined}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -181,6 +199,7 @@ function RecordItem({ record, canWrite, linked, selected, onEdit, onVisibility, 
             Autor {record.author_name} · Criado {formatDateTime(record.created_at)}
             {record.view === 'staff' ? ` · Versão ${record.version}` : ''} · Atualizado {formatDateTime(record.updated_at)}
           </p>
+          <RecordSignature record={record} canWrite={canWrite} signing={signing} onSigningChange={setSigning} amending={amending} onAmendingChange={setAmending} />
           {record.view === 'staff' && record.visibility_changed_at && (
             <p className="mt-1 text-xs text-slate-500">
               {record.visibility === 'shared' ? 'Partilhado' : 'Deixou de ser partilhado'} por {record.visibility_changed_by_name} em {formatDateTime(record.visibility_changed_at)}
@@ -188,15 +207,17 @@ function RecordItem({ record, canWrite, linked, selected, onEdit, onVisibility, 
           )}
         </div>
         {canWrite && record.view === 'staff' && (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => onEdit(record)}>Editar</Button>
+          <RowMenu label={`Ações: ${record.title}`}>
+            {!record.signed_at && <Button variant="secondary" onClick={() => onEdit(record)}>Editar</Button>}
+            {!record.signed_at && <Button variant="secondary" onClick={() => setSigning(true)}>Assinar</Button>}
+            {record.signed_at && <Button variant="secondary" onClick={() => setAmending(true)}>Acrescentar adenda</Button>}
             {record.visibility !== 'shared' && <Button variant="secondary" onClick={() => onVisibility(record, true)}>{record.visibility === 'legacy_shared' ? 'Confirmar partilha' : 'Partilhar com o paciente'}</Button>}
             {record.visibility !== 'internal' && <Button variant="secondary" onClick={() => onVisibility(record, false)}>Deixar de partilhar</Button>}
-          </div>
+          </RowMenu>
         )}
       </div>
       {selected && revisions && (
-        <div className="mt-3 rounded-lg bg-slate-50 p-3">
+        <div className="mt-3 border-l-2 border-slate-200 pl-4">
           <p className="text-sm font-medium">Revisões</p>
           {revisions.isLoading && <LoadingSpinner />}
           {revisions.isError && <ErrorState message={toUserMessage(revisions.error)} onRetry={() => revisions.refetch()} />}

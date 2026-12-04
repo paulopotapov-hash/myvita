@@ -17,6 +17,7 @@ import {
 import { WEEKDAYS } from '../../lib/clinicTime'
 import { toUserMessage } from '../../lib/errorMessages'
 import type { BookingMode, BookingSettings, ScheduleRule } from '../../types/scheduling'
+import { ClinicalSelect } from '../../components/ClinicalSelect'
 
 const MODE_LABELS: Record<BookingMode, string> = { direct: 'Marcação direta', request: 'Só por pedido' }
 
@@ -40,7 +41,7 @@ function useChange() {
 
 function Card({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
-    <section aria-labelledby={id} className="rounded-xl border border-slate-200 bg-white p-6">
+    <section aria-labelledby={id} className="rounded-2xl bg-slate-50 p-6">
       <h2 id={id} className="mb-4 text-lg font-medium text-slate-900">{title}</h2>
       {children}
     </section>
@@ -52,7 +53,7 @@ export function SchedulingAdminPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-semibold text-slate-900">Agendas e marcações</h1>
+        <h1 className="text-3xl font-bold tracking-tight text-slate-900">Agendas e marcações</h1>
         <p className="text-sm text-slate-500">Tipos de consulta, especialidades, regras da clínica e a agenda semanal de cada profissional. As horas são de Lisboa.</p>
       </div>
       <SettingsCard />
@@ -157,11 +158,17 @@ function TypesCard() {
                 <td>{type.duration_minutes} min</td>
                 <td>{specialtyName.get(type.specialty_id) ?? '—'}</td>
                 <td>
-                  <label className="sr-only" htmlFor={`mode-${type.id}`}>Modo de {type.name}</label>
-                  <select id={`mode-${type.id}`} className="rounded-md border border-slate-300 px-2 py-1" value={type.booking_mode} disabled={isPending}
-                    onChange={(event) => run({ kind: 'updateType', id: type.id, payload: { booking_mode: event.target.value as BookingMode } }, 'Tipo de consulta atualizado.')}>
-                    {(Object.keys(MODE_LABELS) as BookingMode[]).map((mode) => <option key={mode} value={mode}>{MODE_LABELS[mode]}</option>)}
-                  </select>
+                  <ClinicalSelect
+                    id={`mode-${type.id}`}
+                    label={`Modo de ${type.name}`}
+                    hideLabel
+                    compact
+                    className="w-44"
+                    value={type.booking_mode}
+                    disabled={isPending}
+                    onValueChange={(value) => run({ kind: 'updateType', id: type.id, payload: { booking_mode: value as BookingMode } }, 'Tipo de consulta atualizado.')}
+                    options={(Object.keys(MODE_LABELS) as BookingMode[]).map((mode) => ({ value: mode, label: MODE_LABELS[mode] }))}
+                  />
                 </td>
                 <td>
                   <Button variant="secondary" aria-label={`${type.active ? 'Desativar' : 'Ativar'} ${type.name}`} disabled={isPending}

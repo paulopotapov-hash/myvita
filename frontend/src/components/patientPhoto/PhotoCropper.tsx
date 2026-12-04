@@ -10,6 +10,8 @@ interface Props {
   source: string
   isPending: boolean
   onCancel: () => void
+  /** Label of the confirm button: patients send for approval, professionals use it at once. */
+  submitLabel?: string
   onCrop: (photo: Blob) => void
 }
 
@@ -18,7 +20,7 @@ interface Props {
  * result is re-drawn on a canvas and sent as a JPEG, so nothing of the original file
  * (EXIF, location) leaves the device; the server checks and strips again anyway.
  */
-export function PhotoCropper({ source, isPending, onCancel, onCrop }: Props) {
+export function PhotoCropper({ source, isPending, onCancel, onCrop, submitLabel = 'Enviar para aprovação' }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [image, setImage] = useState<HTMLImageElement | null>(null)
   const [failed, setFailed] = useState(false)
@@ -139,7 +141,7 @@ export function PhotoCropper({ source, isPending, onCancel, onCrop }: Props) {
       <div className="flex flex-wrap justify-center gap-3">
         <Button variant="secondary" disabled={isPending} onClick={onCancel}>Cancelar</Button>
         <Button variant="secondary" disabled={isPending} onClick={() => { setZoom(1); setOffset({ x: 0, y: 0 }) }}>Centrar</Button>
-        <Button isLoading={isPending} disabled={!image} onClick={crop}>Enviar para aprovação</Button>
+        <Button isLoading={isPending} disabled={!image} onClick={crop}>{submitLabel}</Button>
       </div>
     </div>
   )

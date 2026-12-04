@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../lib/apiClient'
 import type { MedicationPublic } from '../../types/api'
 import { MedicationsSection } from './MedicationsSection'
+import { chooseOption } from '../../test/chooseOption'
 
 const h = vi.hoisted(() => ({
   list: { data: undefined as unknown, isLoading: false, isError: false, error: null as unknown, refetch: vi.fn() },
@@ -52,8 +53,17 @@ function setItems(items: MedicationPublic[], total = items.length) {
 }
 
 function renderSection(canWrite = true) {
-  return render(<MedicationsSection patientId="patient-1" canWrite={canWrite} />)
+  const result = render(<MedicationsSection patientId="patient-1" canWrite={canWrite} />)
+  openCreateForm('Nova medicação')
+  return result
 }
+
+/** The create form now opens in a side sheet from the section header: open it when offered. */
+function openCreateForm(name: string) {
+  const button = screen.queryByRole('button', { name })
+  if (button) fireEvent.click(button)
+}
+
 
 async function fillCreateForm(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText('Medicamento'), 'Paracetamol')
@@ -91,15 +101,16 @@ describe('MedicationsSection', () => {
       setItems([])
       renderSection()
       expect(screen.getByText('Sem medicação')).toBeInTheDocument()
-      expect(screen.getByText(/formulário acima/)).toBeInTheDocument()
+      expect(screen.getByText(/Nova medicação/, { selector: 'p' })).toBeInTheDocument()
     })
 
     it('shows the full medication: status, dates, route, frequency and instructions', () => {
       setItems([{ ...active, end_date: '2026-10-10' }, completed])
       renderSection()
       expect(screen.getByText('Amoxicilina · 500 mg')).toBeInTheDocument()
-      expect(screen.getByText('Ativa')).toBeInTheDocument()
-      expect(screen.getByText('Concluída')).toBeInTheDocument()
+      // Active vs ended is said by the groups, not by a badge.
+      expect(screen.queryByText('Ativa')).not.toBeInTheDocument()
+      expect(screen.queryByText('Concluída')).not.toBeInTheDocument()
       expect(screen.getByText(/Via oral/)).toBeInTheDocument()
       expect(screen.getByText(/8\/8h/)).toBeInTheDocument()
       expect(screen.getAllByText(/· Fim/)).toHaveLength(2)
@@ -190,7 +201,7 @@ describe('MedicationsSection', () => {
       const options = h.create.mutate.mock.calls.at(-1)?.[1] as { onSuccess: () => void }
       act(() => options.onSuccess())
       expect(await screen.findByRole('status')).toHaveTextContent('Medicação adicionada.')
-      expect(screen.getByLabelText('Medicamento')).toHaveValue('')
+      expect(screen.queryByLabelText('Medicamento')).not.toBeInTheDocument()  // the side sheet closes after saving
     })
 
     it('shows backend field errors next to the field and root errors as an alert', async () => {
@@ -257,8 +268,8 @@ describe('MedicationsSection', () => {
       expect(h.update.mutate).not.toHaveBeenCalled()
 
       await user.click(screen.getByRole('button', { name: 'Cancelar edição' }))
-      expect(screen.getByLabelText('Dosagem')).toHaveValue('')
-      expect(screen.getByRole('button', { name: 'Adicionar medicação' })).toBeInTheDocument()
+      expect(screen.queryByLabelText('Dosagem')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Nova medicação' })).toBeInTheDocument()
     })
 
     it('confirms a successful edit', async () => {
@@ -271,7 +282,7 @@ describe('MedicationsSection', () => {
       const options = h.update.mutate.mock.calls.at(-1)?.[1] as { onSuccess: () => void }
       act(() => options.onSuccess())
       expect(await screen.findByRole('status')).toHaveTextContent('Medicação atualizada.')
-      expect(screen.getByRole('button', { name: 'Adicionar medicação' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Nova medicação' })).toBeInTheDocument()
     })
   })
 
@@ -462,8 +473,9 @@ describe('MedicationsSection — partial start dates of declarations (step 1)', 
     h.list = { data: { items: [], total: 0 }, isLoading: false, isError: false, error: null, refetch: vi.fn() }
     const user = userEvent.setup()
     render(<MedicationsSection patientId="patient-1" canWrite={false} canDeclare />)
+    await user.click(screen.getByRole('button', { name: 'Nova declaração' }))
     await user.type(screen.getByLabelText('Medicamento'), 'Ómega 3')
-    await user.selectOptions(screen.getByLabelText('Data de início: precisão'), 'month')
+    await chooseOption(user, screen.getByLabelText('Data de início: precisão'), 'month')
     fireEvent.change(screen.getByLabelText('Data de início: mês'), { target: { value: '2020-03' } })
     await user.click(screen.getByRole('button', { name: 'Declarar medicação' }))
     expect(h.create.mutate).toHaveBeenCalledWith({ name: 'Ómega 3', start_date: '2020-03' }, expect.any(Object))

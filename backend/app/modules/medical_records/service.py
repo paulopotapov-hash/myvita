@@ -19,6 +19,7 @@ P2.5 visibility policy (see MedicalRecordVisibility):
   Confirming a legacy record (already readable) does not notify.
 """
 
+import hashlib
 import uuid
 from datetime import UTC, datetime
 
@@ -29,6 +30,7 @@ from app.core.clinical_access import ClinicalAction, clinical_access, clinical_s
 from app.models import (
     PATIENT_READABLE_VISIBILITIES,
     MedicalRecord,
+    MedicalRecordAddendum,
     MedicalRecordRevision,
     MedicalRecordVisibility,
     Patient,
@@ -49,6 +51,92 @@ def _stale_version() -> HTTPException:
         status_code=status.HTTP_409_CONFLICT,
         detail="O registo clínico foi alterado por outro utilizador. Recarregue antes de guardar.",
     )
+
+
+def _signed() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="Esta nota está assinada e já não pode ser editada. Acrescenta uma adenda.",
+    )
+
+
+def signature_hash(record: MedicalRecord, signed_by_staff_id: uuid.UUID, signed_at: datetime) -> str:
+    """SHA-256 over the signed text and its attribution (integrity evidence, not a legal signature)."""
+    material = "\n".join(
+        [
+            str(record.id),
+            str(record.patient_id),
+            str(record.author_staff_id),
+            str(signed_by_staff_id),
+            signed_at.astimezone(UTC).isoformat(),
+            record.title,
+            record.content,
+        ]
+    )
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()
+
+
+def apply_signature(record: MedicalRecord, staff: Staff) -> None:
+    """Sign in the current transaction. Only the author signs their own note; the time is the server's."""
+    if record.signed_at is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Esta nota já está assinada.")
+    if record.author_staff_id != staff.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Só o autor pode assinar a nota.")
+    signed_at = datetime.now(UTC)
+    record.signed_at = signed_at
+    record.signed_by_staff_id = staff.id
+    record.content_hash = signature_hash(record, staff.id, signed_at)
+
+
+def sign_record(db: Session, record_id: uuid.UUID, expected_version: int, user: User) -> MedicalRecord:
+    """draft/unsigned -> signed. The signer states the version they reviewed (409 if it changed)."""
+    record, staff, _patient = _locked_for_edit(db, record_id, user, expected_version)
+    try:
+        apply_signature(record, staff)
+    except HTTPException:
+        db.rollback()
+        raise
+    record.version += 1
+    _snapshot(db, record, staff)
+    db.commit()
+    db.refresh(record)
+    return record
+
+
+def add_addendum(db: Session, record_id: uuid.UUID, content: str, user: User) -> tuple[MedicalRecord, MedicalRecordAddendum]:
+    """signed -> amended. Any professional who may edit this patient's records can amend; the
+    signed text itself never changes."""
+    record, staff, _patient = _locked_for_edit(db, record_id, user, None)
+    if record.signed_at is None:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Só uma nota assinada recebe adendas. Enquanto não for assinada, edita-a.",
+        )
+    addendum = MedicalRecordAddendum(
+        record_id=record.id, clinic_id=record.clinic_id, author_staff_id=staff.id, content=content
+    )
+    db.add(addendum)
+    db.commit()
+    db.refresh(addendum)
+    db.refresh(record)
+    return record, addendum
+
+
+def addenda_for(db: Session, record_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[MedicalRecordAddendum]]:
+    """Addenda of a page of records, oldest first, in one query."""
+    grouped: dict[uuid.UUID, list[MedicalRecordAddendum]] = {}
+    if not record_ids:
+        return grouped
+    rows = (
+        db.query(MedicalRecordAddendum)
+        .filter(MedicalRecordAddendum.record_id.in_(record_ids))
+        .order_by(MedicalRecordAddendum.created_at, MedicalRecordAddendum.id)
+        .all()
+    )
+    for row in rows:
+        grouped.setdefault(row.record_id, []).append(row)
+    return grouped
 
 
 def list_records(
@@ -171,6 +259,9 @@ def update_record(
 ) -> MedicalRecord:
     """Content edit. Visibility is kept as is (an edit of a shared record stays visible to the patient)."""
     record, staff, _patient = _locked_for_edit(db, record_id, user, payload.expected_version)
+    if record.signed_at is not None:
+        db.rollback()
+        raise _signed()
     record.version += 1
     record.title = payload.title
     record.content = payload.content

@@ -13,7 +13,8 @@ Idempotent: safe to run on every deployment. The runtime role ends up with:
 - SELECT/INSERT/UPDATE/DELETE on application tables (including tables
   created by future migrations, via default privileges);
 - SELECT/INSERT only on audit_logs, documents, medical_record_revisions,
-  clinical_history_revisions and reminder_deliveries (a reminder sent is a fact) —
+  clinical_history_revisions, reminder_deliveries (a reminder sent is a fact) and
+  message_attachments (kept like the messages they belong to) —
   it can append to each but never edit, delete or truncate them (a database
   trigger also stops accidental audit-history rewrites; documents are
   append-only by decision D3; record revisions are the edit and sharing
@@ -21,7 +22,8 @@ Idempotent: safe to run on every deployment. The runtime role ends up with:
 - SELECT/INSERT plus column-level UPDATE (no DELETE) on conversations,
   messages, invitations, appointment_requests, medical_records,
   clinical_results, the waiting list and storage_deletions (see COLUMN_UPDATE_TABLES);
-- the same plus DELETE on patient_photos only (COLUMN_UPDATE_DELETE_TABLES): photos no
+- SELECT/INSERT/DELETE, no UPDATE, on staff_photos (INSERT_DELETE_TABLES);
+- the same plus DELETE on patient_photos (COLUMN_UPDATE_DELETE_TABLES): photos no
   longer in use are deleted at once, by decision; For clinical results this means
   a result can never be deleted or moved to another patient, clinic, author or
   correction chain by the app role; that a RELEASED result is never updated
@@ -41,7 +43,16 @@ from sqlalchemy import String, create_engine, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import DBAPIError
 
-APPEND_ONLY_TABLES = ("audit_logs", "documents", "medical_record_revisions", "clinical_history_revisions", "reminder_deliveries")
+APPEND_ONLY_TABLES = (
+    "audit_logs",
+    "documents",
+    "medical_record_revisions",
+    "medical_record_addenda",
+    "clinical_history_revisions",
+    "reminder_deliveries",
+    # Files, photos and voice notes sent in conversations are kept like the messages.
+    "message_attachments",
+)
 READ_ONLY_TABLES = ("alembic_version",)
 # Tables the app inserts into and updates only specific columns of (column-level UPDATE,
 # no DELETE). Each column list is exactly what the services write, including onupdate columns.
@@ -83,6 +94,10 @@ COLUMN_UPDATE_TABLES: dict[str, tuple[str, ...]] = {
         "visibility_changed_at",
         "visibility_changed_by_staff_id",
         "updated_at",
+        # Internal clinical signature: set once (a trigger makes a signed record immutable).
+        "signed_at",
+        "signed_by_staff_id",
+        "content_hash",
     ),
     # Clinical history (commit 3): soft delete only, so no DELETE; ids, patient, clinic,
     # category, origin and author never change after creation.
@@ -149,10 +164,13 @@ COLUMN_UPDATE_TABLES: dict[str, tuple[str, ...]] = {
 }
 # Tables whose rows the app deletes for good, by decision: SELECT/INSERT, UPDATE on these
 # columns only, and DELETE. Patient photos no longer in use are deleted at once, row and
-# file (decision of 2026-10-12, docs/patient-photos.md). No other table gets DELETE.
+# file (decision of 2026-10-12, docs/patient-photos.md). Only these and INSERT_DELETE_TABLES get DELETE.
 COLUMN_UPDATE_DELETE_TABLES: dict[str, tuple[str, ...]] = {
     "patient_photos": ("status", "storage_key", "decided_by_staff_id", "decided_at", "rejection_reason"),
 }
+# Same, with no UPDATE at all: a professional's photo is replaced by deleting the old row
+# and inserting a new one (staff_photos, migration e2a4c6e8f0b1).
+INSERT_DELETE_TABLES = ("staff_photos",)
 # Deprecated tables kept by integration decision (app/core/schema_policy.py): the app never
 # touches them, so the runtime role gets no privilege at all on them.
 NO_ACCESS_TABLES = (
@@ -238,6 +256,9 @@ def provision_runtime_role(connection: Connection, *, role: str, password: str) 
         statements.append(f'REVOKE UPDATE, TRUNCATE, REFERENCES, TRIGGER ON "{table}" FROM "{role}"')
         statements.append(f'GRANT SELECT, INSERT, DELETE ON "{table}" TO "{role}"')
         statements.append(f'GRANT UPDATE ({column_list}) ON "{table}" TO "{role}"')
+    for table in INSERT_DELETE_TABLES:
+        statements.append(f'REVOKE UPDATE, TRUNCATE, REFERENCES, TRIGGER ON "{table}" FROM "{role}"')
+        statements.append(f'GRANT SELECT, INSERT, DELETE ON "{table}" TO "{role}"')
     for table in NO_ACCESS_TABLES:
         # Tolerate databases where a deprecated table never existed (e.g. built from Parent B).
         statements.append(

@@ -1,4 +1,5 @@
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy.orm import Session
@@ -58,11 +59,12 @@ def _masked(patient: Patient) -> PatientIdentifiersMasked:
     )
 
 
-def _public(patient: Patient, full_name: str | None = None, is_active: bool | None = None) -> PatientPublic:
+def _public(patient: Patient, full_name: str | None = None, is_active: bool | None = None, email: str | None = None) -> PatientPublic:
     return PatientPublic(
         id=patient.id,
         clinic_id=patient.clinic_id,
         full_name=full_name if full_name is not None else patient.user.full_name,
+        email=email if email is not None else patient.user.email,
         birth_date=patient.birth_date,
         phone=patient.phone,
         address=PatientAddress(
@@ -72,6 +74,25 @@ def _public(patient: Patient, full_name: str | None = None, is_active: bool | No
         ),
         identifiers=_masked(patient),
         is_active=is_active if is_active is not None else patient.user.is_active,
+    )
+
+
+def _identification(patient: Patient, can_edit: bool) -> PatientIdentification:
+    """The administrative card: identification plus contact data, nothing clinical."""
+    return PatientIdentification(
+        id=patient.id,
+        full_name=patient.user.full_name,
+        identifiers=_masked(patient),
+        can_edit=can_edit,
+        birth_date=patient.birth_date,
+        email=patient.user.email,
+        phone=patient.phone,
+        address=PatientAddress(
+            street=patient.address_street,
+            postal_code=patient.address_postal_code,
+            locality=patient.address_locality,
+        ),
+        is_active=patient.user.is_active,
     )
 
 
@@ -107,7 +128,7 @@ def register(
         ip_address=client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
-    return _public(patient, full_name=user.full_name, is_active=user.is_active)
+    return _public(patient, full_name=user.full_name, is_active=user.is_active, email=user.email)
 
 
 @router.get("", response_model=list[PatientSummary])
@@ -117,6 +138,7 @@ def list_mine(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=100),
     search: str | None = Query(default=None, min_length=1, max_length=100),
+    order: Literal["name", "-name"] = Query(default="name", description="By name, A-Z (name) or Z-A (-name)"),
     db: Session = Depends(get_db),
     clinic_id: str = Depends(get_current_clinic_id),
     staff_user: User = Depends(_staff_or_admin_only),
@@ -130,7 +152,8 @@ def list_mine(
     if search is not None and not search.strip():
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Pesquisa vazia.")
     patients, total = list_patients_for_clinic(
-        db, clinic_id, staff_user, offset=(page - 1) * page_size, limit=page_size, search=search
+        db, clinic_id, staff_user, offset=(page - 1) * page_size, limit=page_size, search=search,
+        descending=order == "-name",
     )
     response.headers["X-Total-Count"] = str(total)
     record_audit_event(
@@ -210,9 +233,7 @@ def identification(
     """Name and masked identifiers (last three digits), for everyone who may handle them."""
     with audit_denials(request, user, "patient_identifiers", patient_id):
         patient, can_edit = get_identification(db, patient_id, user)
-    return PatientIdentification(
-        id=patient.id, full_name=patient.user.full_name, identifiers=_masked(patient), can_edit=can_edit
-    )
+    return _identification(patient, can_edit)
 
 
 @router.post("/{patient_id}/identification/reveal", response_model=PatientIdentifiersRevealed)
@@ -267,9 +288,7 @@ def update_identification(
         user_agent=request.headers.get("user-agent"),
         metadata={"fields": changed},
     )
-    return PatientIdentification(
-        id=patient.id, full_name=patient.user.full_name, identifiers=_masked(patient), can_edit=True
-    )
+    return _identification(patient, True)
 
 
 @router.post("/{patient_id}/care-team", response_model=CareAssignmentPublic, status_code=201)

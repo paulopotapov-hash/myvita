@@ -68,6 +68,8 @@ export interface Slot {
 
 export interface AgendaAppointment {
   id: string
+  /** Opens the chart from the agenda; access is still checked by the backend. */
+  patient_id: string
   scheduled_at: string
   ends_at: string
   status: string

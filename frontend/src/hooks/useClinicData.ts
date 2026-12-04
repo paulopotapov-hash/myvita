@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { appointmentsService } from '../services/appointments'
+import { appointmentsService, type AppointmentListFilters } from '../services/appointments'
 import { clinicsService } from '../services/clinics'
-import { patientsService } from '../services/patients'
+import { patientsService, type PatientOrder } from '../services/patients'
 import { staffService } from '../services/staff'
 import type { AppointmentCreateRequest, AppointmentUpdateRequest, PatientIdentifiersUpdateRequest, PatientUpdateRequest, StaffCreateRequest, StaffRole } from '../types/api'
 
@@ -37,12 +37,14 @@ export function usePatients(enabled = true) {
   })
 }
 
-export function usePatientsPage(page: number, pageSize: number, search = '') {
+export function usePatientsPage(page: number, pageSize: number, search = '', order: PatientOrder = 'name') {
   return useQuery({
-    queryKey: ['patients', 'page', page, pageSize, search.trim()],
+    queryKey: ['patients', 'page', page, pageSize, search.trim(), order],
     queryFn: ({ signal }) => search.trim()
-      ? patientsService.search(search.trim(), page, pageSize, signal)
-      : patientsService.listPage(page, pageSize, signal),
+      ? patientsService.search(search.trim(), page, pageSize, signal, order)
+      : patientsService.listPage(page, pageSize, signal, order),
+    // Keep the current page on screen while the next page or order loads (no flash to a spinner).
+    placeholderData: (previous) => previous,
   })
 }
 
@@ -156,10 +158,10 @@ export function useAppointment(appointmentId: string | null) {
   })
 }
 
-export function useAppointmentsPage(page: number, pageSize: number) {
+export function useAppointmentsPage(page: number, pageSize: number, filters?: AppointmentListFilters) {
   return useQuery({
-    queryKey: ['appointments', 'page', page, pageSize],
-    queryFn: ({ signal }) => appointmentsService.listPage(page, pageSize, signal),
+    queryKey: ['appointments', 'page', page, pageSize, filters],
+    queryFn: ({ signal }) => filters ? appointmentsService.listFiltered({ ...filters, page, pageSize }, signal) : appointmentsService.listPage(page, pageSize, signal),
   })
 }
 

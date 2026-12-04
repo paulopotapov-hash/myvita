@@ -60,14 +60,14 @@ export function PatientAppointmentDetailPage() {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
       <nav aria-label="Breadcrumb" className="text-sm"><Link to="/patient/consultas" className="text-teal-700 underline">As minhas consultas</Link></nav>
-      <h1 className="text-2xl font-semibold text-slate-900">{data ? data.appointment_type : 'Consulta'}</h1>
+      <h1 className="text-3xl font-bold tracking-tight text-slate-900">{data ? data.appointment_type : 'Consulta'}</h1>
       {NOTICES.filter(([key]) => notice[key]).map(([key, text]) => <FormMessage key={key} kind="success">{text}</FormMessage>)}
       {cancelled && <FormMessage kind="success">Consulta cancelada. O horário ficou livre.</FormMessage>}
       {error && <FormMessage kind="error">{error}</FormMessage>}
       {appointment.isLoading && <LoadingSpinner label="A carregar a consulta…" />}
       {appointment.isError && <ErrorState message={toUserMessage(appointment.error)} onRetry={() => appointment.refetch()} />}
       {data && (
-        <section aria-label="Detalhes da consulta" className="rounded-xl border border-slate-200 bg-white p-5">
+        <section aria-label="Detalhes da consulta" className="rounded-2xl bg-slate-50 p-5">
           <dl className="grid gap-3 text-sm sm:grid-cols-[10rem_1fr]">
             <dt className="text-slate-500">Data</dt><dd className="font-medium first-letter:uppercase">{formatClinicDay(data.scheduled_at)}</dd>
             <dt className="text-slate-500">Hora</dt><dd className="font-medium">{formatClinicTime(data.scheduled_at)}–{formatClinicTime(data.ends_at)}</dd>
@@ -81,7 +81,7 @@ export function PatientAppointmentDetailPage() {
       )}
 
       {data && active && (data.can_confirm || data.patient_confirmed_at) && (
-        <section aria-label="Presença" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-5">
+        <section aria-label="Presença" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50 p-5">
           {data.patient_confirmed_at ? (
             <p className="text-sm font-medium text-teal-800">Presença confirmada. Obrigado!</p>
           ) : (
@@ -102,7 +102,7 @@ export function PatientAppointmentDetailPage() {
       )}
 
       {data && active && data.can_change && (
-        <section aria-label="Alterar a consulta" className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-5">
+        <section aria-label="Alterar a consulta" className="flex flex-col gap-3 rounded-2xl bg-slate-50 p-5">
           {data.change_until && (
             <p className="text-sm text-slate-600">
               Podes cancelar ou remarcar na app até <span className="first-letter:uppercase">{formatClinicDay(data.change_until)}</span>, {formatClinicTime(data.change_until)}.
@@ -111,7 +111,7 @@ export function PatientAppointmentDetailPage() {
           <div className="flex flex-wrap gap-3">
             <Link
               to={`/patient/consultas/${data.id}/remarcar`}
-              className="inline-flex min-h-11 items-center rounded-md bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+              className="inline-flex min-h-11 items-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
             >
               Remarcar
             </Link>
@@ -121,7 +121,7 @@ export function PatientAppointmentDetailPage() {
       )}
 
       {data && active && data.can_change && data.booking_mode === 'direct' && waitlist.isSuccess && (
-        <section aria-labelledby="waitlist-heading" className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-5">
+        <section aria-labelledby="waitlist-heading" className="flex flex-col gap-3 rounded-2xl bg-slate-50 p-5">
           <h2 id="waitlist-heading" className="text-base font-semibold text-slate-900">Lista de espera</h2>
           {entry ? (
             <>
@@ -144,7 +144,7 @@ export function PatientAppointmentDetailPage() {
               <fieldset className="flex flex-wrap gap-2">
                 <legend className="sr-only">Que vagas aceitas</legend>
                 {([['professional', `Com ${data.staff_name}`], ['specialty', 'Qualquer profissional da especialidade']] as Array<[WaitlistScope, string]>).map(([value, label]) => (
-                  <label key={value} className="flex min-h-11 items-center gap-2 rounded-md border border-slate-200 px-3 text-sm">
+                  <label key={value} className="flex min-h-11 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm">
                     <input type="radio" name="waitlist-scope" checked={scope === value} onChange={() => setScope(value)} />
                     {label}
                   </label>

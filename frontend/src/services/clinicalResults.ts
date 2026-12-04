@@ -3,6 +3,7 @@ import type {
   ClinicalResultCorrectionRequest,
   ClinicalResultCreateRequest,
   ClinicalResultPublic,
+  ClinicalResultReport,
   ClinicalResultStaffView,
   ClinicalResultStatus,
   ClinicalResultUpdateRequest,
@@ -33,6 +34,11 @@ export const clinicalResultsService = {
   /** A correction is a new result; the released original is never modified. */
   correct: (resultId: string, payload: ClinicalResultCorrectionRequest) =>
     api.post<ClinicalResultStaffView>(`/api/v1/results/${encodeURIComponent(resultId)}/corrections`, payload),
+  /** The clinic's report of a released result (and the others of its requisition). */
+  report: (resultId: string, signal?: AbortSignal) =>
+    api.get<ClinicalResultReport>(`/api/v1/results/${encodeURIComponent(resultId)}/report`, signal),
+  /** The same report as an A4 PDF. */
+  reportPdf: (resultId: string) => api.getBlob(`/api/v1/results/${encodeURIComponent(resultId)}/report.pdf`),
   release: (resultId: string) =>
     api.post<ClinicalResultStaffView>(`/api/v1/results/${encodeURIComponent(resultId)}/release`),
 }

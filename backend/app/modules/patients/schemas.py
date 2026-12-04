@@ -51,6 +51,8 @@ class PatientPublic(BaseModel):
     id: uuid.UUID
     clinic_id: uuid.UUID
     full_name: str
+    # The account's email (contact data shown in the patient file, like phone and address).
+    email: str | None = None
     birth_date: date | None
     phone: str | None
     address: PatientAddress
@@ -59,16 +61,23 @@ class PatientPublic(BaseModel):
 
 
 class PatientIdentification(BaseModel):
-    """Administrative identification card: name and masked identifiers, nothing clinical.
+    """Administrative patient card: name, masked identifiers and contact data, nothing clinical.
 
     Served to everyone allowed to see a patient's identifiers, including administrative
-    staff and the clinic administrator, who have no access to the clinical file.
+    staff and the clinic administrator, who have no access to the clinical file. Since
+    2026-12-01 it also carries the contact data a front desk needs (birth date, email,
+    phone, address, account state); records, results, history and medication stay clinical.
     """
 
     id: uuid.UUID
     full_name: str
     identifiers: PatientIdentifiersMasked
     can_edit: bool
+    birth_date: date | None = None
+    email: str | None = None
+    phone: str | None = None
+    address: PatientAddress | None = None
+    is_active: bool | None = None
 
 
 class PatientSummary(BaseModel):

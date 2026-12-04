@@ -26,6 +26,22 @@ const PATHS = {
   ticks: 'M2 12.5l4 4L14 8M9.5 15.5l1 1L18.5 8',
   pill: 'M10.5 20.5a5 5 0 01-7-7l7-7a5 5 0 017 7l-7 7zM7 10l7 7',
   calendarPlus: 'M7 3v3M17 3v3M4 8.5h16M5 5.5h14a1 1 0 011 1V19a1 1 0 01-1 1H5a1 1 0 01-1-1V6.5a1 1 0 011-1zM12 11.5v6M9 14.5h6',
+  search: 'M10.5 17a6.5 6.5 0 100-13 6.5 6.5 0 000 13zM15.5 15.5L20 20',
+  sidebar: 'M5 4h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1zM9.5 4v16',
+  clock: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2',
+  alert: 'M12 4l9 16H3l9-16zM12 10v4M12 17v.01',
+  forward: 'M9 5l7 7-7 7',
+  chevronDown: 'M6 9l6 6 6-6',
+  camera: 'M4 8a1 1 0 011-1h3l1.5-2h5L16 7h3a1 1 0 011 1v10a1 1 0 01-1 1H5a1 1 0 01-1-1V8zM12 16.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7z',
+  note: 'M5 4h10l4 4v12a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1zM8 11h8M8 15h8M8 7h4',
+  download: 'M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14',
+  plus: 'M12 5v14M5 12h14',
+  mic: 'M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM5.5 11a6.5 6.5 0 0013 0M12 17.5V21',
+  image: 'M5 4h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1zM4 16l4.5-4.5 3.5 3.5 2.5-2.5L20 17M15.5 9h.01',
+  file: 'M7 3h7l5 5v12a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1zM14 3v5h5',
+  play: 'M8 5.5v13l10.5-6.5L8 5.5z',
+  pause: 'M9 5v14M15 5v14',
+  trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
 } as const
 
 export type IconName = keyof typeof PATHS

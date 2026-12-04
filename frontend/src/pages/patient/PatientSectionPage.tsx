@@ -13,7 +13,7 @@ export function PatientSectionPage({ title, intro, children }: { title: string; 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
       <div>
-        <h1 className="text-2xl font-semibold text-slate-900">{title}</h1>
+        <h1 className="text-3xl font-bold tracking-tight text-slate-900">{title}</h1>
         {intro && <p className="mt-1 text-sm text-slate-500">{intro}</p>}
       </div>
       {patientId ? children(patientId) : <ErrorState message="A sessão não contém uma identidade de paciente válida." />}

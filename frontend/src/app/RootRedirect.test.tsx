@@ -3,13 +3,13 @@ import { render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { RootRedirect } from './RootRedirect'
-import { ApiError } from '../lib/apiClient'
+import { ApiError, NetworkError } from '../lib/apiClient'
 import { authService } from '../services/auth'
 import type { UserRole } from '../types/api'
 
 vi.mock('../services/auth')
 
-function renderRoot(role?: UserRole) {
+function renderRoot(role?: UserRole, failure?: Error) {
   if (role) {
     vi.mocked(authService.me).mockResolvedValue({
       id: '1', email: 'ana@example.com', full_name: 'Ana', role,
@@ -17,7 +17,7 @@ function renderRoot(role?: UserRole) {
       patient_id: role === 'patient' ? 'p1' : null,
     })
   } else {
-    vi.mocked(authService.me).mockRejectedValue(new ApiError(401, 'unauthorized'))
+    vi.mocked(authService.me).mockRejectedValue(failure ?? new ApiError(401, 'unauthorized'))
   }
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -35,6 +35,12 @@ function renderRoot(role?: UserRole) {
 }
 
 describe('RootRedirect', () => {
+  it('shows a retryable connection error instead of treating the API outage as logout', async () => {
+    renderRoot(undefined, new NetworkError())
+    expect(await screen.findByText(/Não foi possível ligar ao myVita/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Tentar novamente/i })).toBeInTheDocument()
+    expect(screen.queryByText('Login')).not.toBeInTheDocument()
+  })
   it('shows the splash before redirecting an anonymous user to /login', async () => {
     renderRoot()
     expect(await screen.findByRole('img', { name: 'myVita', hidden: true })).toBeInTheDocument()

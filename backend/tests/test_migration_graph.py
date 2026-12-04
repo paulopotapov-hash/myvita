@@ -36,7 +36,14 @@ def test_revision_graph_has_exactly_one_head():
     # the partial start date of declared medication, scheduling, the origin of the
     # automatic care assignment, cancellation / rescheduling, the waiting list, reminders and
     # patient photos.
-    assert heads == ["d5e7f9a1b3c4"], f"expected a single head, got {heads}"
+    # Then professional profile photos, and files, photos and voice notes in conversations.
+    assert heads == ["f3b5d7e9a1c2"], f"expected a single head, got {heads}"
+    assert script.get_revision("f3b5d7e9a1c2").down_revision == "e2a4c6e8f0b1"
+    assert script.get_revision("e2a4c6e8f0b1").down_revision == "d0f4b2c6e8a3"
+    assert script.get_revision("d0f4b2c6e8a3").down_revision == "c9e3a1b5d7f2"
+    assert script.get_revision("c9e3a1b5d7f2").down_revision == "b8d2f0a4c6e1"
+    assert script.get_revision("b8d2f0a4c6e1").down_revision == "a7c1e9d3f5b2"
+    assert script.get_revision("a7c1e9d3f5b2").down_revision == "d5e7f9a1b3c4"
     assert script.get_revision("d5e7f9a1b3c4").down_revision == "c3e5a7b9d1f2"
     assert script.get_revision("c3e5a7b9d1f2").down_revision == "b2d4f6a8c0e1"
     assert script.get_revision("b2d4f6a8c0e1").down_revision == "9a4c6e8f0b2d"

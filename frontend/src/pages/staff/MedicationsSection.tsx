@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { Button } from '../../components/Button'
+import { FormDrawer, SectionHeader } from '../../components/FormDrawer'
+import { RowMenu } from '../../components/RowMenu'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
@@ -84,6 +86,7 @@ export function MedicationsSection({ patientId, canWrite, canDeclare = false }: 
   const [startDate, setStartDate] = useState('')
   const declaring = !canWrite && canDeclare
   const showForm = canWrite || canDeclare
+  const [formOpen, setFormOpen] = useState(false)
 
   const saving = create.isPending || (editing !== null && update.isPending)
   const busy = create.isPending || update.isPending || deactivate.isPending || action.isPending
@@ -93,6 +96,7 @@ export function MedicationsSection({ patientId, canWrite, canDeclare = false }: 
   }
 
   function resetForm() {
+    setFormOpen(false)
     setEditing(null)
     setForm(EMPTY_MEDICATION_FORM)
     setErrors({})
@@ -202,7 +206,8 @@ export function MedicationsSection({ patientId, canWrite, canDeclare = false }: 
             <p id={`medication-${medication.id}`} className="font-medium">
               {medication.name}{medication.dosage ? ` · ${medication.dosage}` : ''}
             </p>
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">{STATUS_LABELS[medication.status]}</span>
+            {/* Active vs ended is already said by the "Atual" / "Histórico" groups; only discontinued is worth a word. */}
+            {medication.status === 'discontinued' && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">{STATUS_LABELS[medication.status]}</span>}
             <EntryBadges confirmed={medication.confirmed} hidden={hidden} />
           </div>
           <p className="text-sm text-slate-500">
@@ -217,7 +222,7 @@ export function MedicationsSection({ patientId, canWrite, canDeclare = false }: 
           )}
         </div>
         {canWrite && (
-          <div className="flex flex-wrap gap-2">
+          <RowMenu label={`Ações: ${medication.name}`}>
             {medication.status === 'active' && (
               <>
                 <Button variant="secondary" aria-describedby={`medication-${medication.id}`} disabled={busy} onClick={() => startEdit(medication)}>Editar</Button>
@@ -233,29 +238,29 @@ export function MedicationsSection({ patientId, canWrite, canDeclare = false }: 
             ) : (
               <Button variant="secondary" aria-describedby={`medication-${medication.id}`} disabled={busy} onClick={() => openDialog({ kind: 'hide', medication })}>Ocultar ao paciente</Button>
             )}
-            <Button variant="secondary" aria-describedby={`medication-${medication.id}`} disabled={busy} onClick={() => openDialog({ kind: 'remove', medication })}>Apagar</Button>
-          </div>
+            <Button data-danger variant="secondary" aria-describedby={`medication-${medication.id}`} disabled={busy} onClick={() => openDialog({ kind: 'remove', medication })}>Apagar</Button>
+          </RowMenu>
         )}
         {declaring && ownDeclaration && (
-          <div className="flex flex-wrap gap-2">
+          <RowMenu label={`Ações: ${medication.name}`}>
             <Button variant="secondary" aria-describedby={`medication-${medication.id}`} disabled={busy} onClick={() => startEdit(medication)}>Editar</Button>
-            <Button variant="secondary" aria-describedby={`medication-${medication.id}`} disabled={busy} onClick={() => openDialog({ kind: 'remove', medication })}>Apagar</Button>
-          </div>
+            <Button data-danger variant="secondary" aria-describedby={`medication-${medication.id}`} disabled={busy} onClick={() => openDialog({ kind: 'remove', medication })}>Apagar</Button>
+          </RowMenu>
         )}
       </li>
     )
   }
 
   return (
-    <section aria-labelledby="medications-title" className="rounded-xl border border-slate-200 bg-white p-6">
-      <h2 id="medications-title" className="mb-4 text-lg font-medium">Medicação</h2>
-      {showForm && (
-        <form id="declarar-medicacao" ref={formRef} onSubmit={submit} noValidate className="mb-6 grid gap-3 border-b border-slate-100 pb-5 sm:grid-cols-2">
-          <h3 className="text-sm font-medium text-slate-700 sm:col-span-2">
-            {editing ? `Editar ${editing.name}` : declaring ? 'Declarar medicação' : 'Nova medicação'}
-          </h3>
+    <section aria-labelledby="medications-title" className="flex flex-col">
+      <SectionHeader id="medications-title" title="Medicação" action={showForm && (
+        <Button onClick={() => { resetForm(); setSuccess(''); setFormOpen(true) }}>{declaring ? 'Nova declaração' : 'Nova medicação'}</Button>
+      )} />
+      {showForm && (formOpen || editing !== null) && (
+        <FormDrawer title={editing ? `Editar ${editing.name}` : declaring ? 'Declarar medicação' : 'Nova medicação'} onClose={resetForm}>
+        <form id="declarar-medicacao" ref={formRef} onSubmit={submit} noValidate className="grid gap-4">
           {declaring && !editing && (
-            <p className="text-sm text-slate-500 sm:col-span-2">
+            <p className="text-sm text-slate-500">
               Regista medicação que tomas e que a equipa clínica ainda não conhece. Fica como «Declarado pelo paciente» até ser confirmada.
             </p>
           )}
@@ -269,10 +274,11 @@ export function MedicationsSection({ patientId, canWrite, canDeclare = false }: 
             <TextField label="Data de início" required type="date" value={form.start_date} onChange={(event) => setField('start_date', event.target.value)} error={errors.start_date} />
           )}
           <TextField label="Data de fim (opcional)" type="date" value={form.end_date} onChange={(event) => setField('end_date', event.target.value)} error={errors.end_date} />
-          <div className="sm:col-span-2">
+          <div>
             <TextAreaField label="Instruções (opcional)" value={form.instructions} onChange={(event) => setField('instructions', event.target.value)} error={errors.instructions} maxLength={2000} />
           </div>
-          <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+          {errors._root && <FormMessage kind="error">{errors._root}</FormMessage>}
+          <div className="flex flex-wrap items-center gap-3">
             <Button type="submit" isLoading={saving} disabled={busy}>
               {editing ? 'Guardar alterações' : declaring ? 'Declarar medicação' : 'Adicionar medicação'}
             </Button>
@@ -283,14 +289,15 @@ export function MedicationsSection({ patientId, canWrite, canDeclare = false }: 
             )}
           </div>
         </form>
+        </FormDrawer>
       )}
-      {errors._root && <FormMessage kind="error" className="mb-3">{errors._root}</FormMessage>}
+      {errors._root && !(showForm && (formOpen || editing !== null)) && <FormMessage kind="error" className="mb-3">{errors._root}</FormMessage>}
       {success && <FormMessage kind="success" className="mb-3">{success}</FormMessage>}
 
       {medications.isLoading && <LoadingSpinner />}
       {medications.isError && <ErrorState message={toUserMessage(medications.error)} onRetry={() => medications.refetch()} />}
       {medications.data && items.length === 0 && (
-        <EmptyState title="Sem medicação" description={canWrite ? 'Usa o formulário acima para adicionar a primeira medicação.' : undefined} />
+        <EmptyState title="Sem medicação" description={canWrite ? 'Usa «Nova medicação» para adicionar a primeira.' : undefined} />
       )}
       {current.length > 0 && (
         <>

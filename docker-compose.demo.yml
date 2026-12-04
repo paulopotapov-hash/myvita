@@ -1,0 +1,39 @@
+name: myvita-demo
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: myvita_demo
+      POSTGRES_PASSWORD: ${MYVITA_DEMO_DB_PASSWORD:?Set a local random demo DB password}
+      POSTGRES_DB: myvita_demo
+    volumes:
+      - myvita_demo_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U myvita_demo -d myvita_demo"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  backend:
+    build: ./backend
+    command: ["sh", "-c", "alembic upgrade head && python -m dev_only.seed && python -m dev_only.extend && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log"]
+    environment:
+      ENVIRONMENT: development
+      LOCAL_DEMO_MODE: "true"
+      DATABASE_URL: postgresql+psycopg://myvita_demo:${MYVITA_DEMO_DB_PASSWORD:?Set a local random demo DB password}@db:5432/myvita_demo
+      JWT_SECRET_KEY: ${MYVITA_DEMO_JWT_SECRET_KEY:?Set a local random demo JWT key}
+      COOKIE_SECURE: "false"
+      MFA_REQUIRED_FOR_STAFF: "false"
+      CORS_ORIGINS: '["http://localhost:5173"]'
+      ALLOWED_HOSTS: '["localhost","127.0.0.1"]'
+      ALLOW_PUBLIC_CLINIC_ONBOARDING: "false"
+      ALLOW_PUBLIC_PATIENT_REGISTRATION: "false"
+      ALLOW_DIRECT_STAFF_CREATION: "false"
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backend/dev_only:/app/dev_only:ro
+volumes:
+  myvita_demo_pg_data:

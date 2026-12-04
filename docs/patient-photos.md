@@ -29,6 +29,8 @@ patient's doctor approves it (MyChart-style). Code: `backend/app/modules/patient
   every request (`no-store`, `nosniff`, `inline`):
   - the patient: their own pending and approved photo;
   - staff who may open the patient's file: the approved photo only;
+  - administrative staff and the clinic administrator (decision of 2026-12-01): the
+    approved photo only, as part of the patient's identification;
   - the approving doctors: the pending photo too;
   - anyone else gets the same 403/404 as for the patient file; another clinic gets 404.
 - Upload: JPEG or PNG only, at most 5 MB (also enforced by the proxy and the request-size

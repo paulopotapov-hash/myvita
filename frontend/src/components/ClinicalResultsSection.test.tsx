@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { fireEvent, act, render, screen, within } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ClinicalResultsSection } from './ClinicalResultsSection'
 import { ApiError } from '../lib/apiClient'
 import type { ClinicalResultPatientView, ClinicalResultPublic, ClinicalResultStaffView } from '../types/api'
+import { chooseOption } from '../test/chooseOption'
 
 type Query = { data: unknown; isLoading: boolean; isError: boolean; error: unknown; refetch: () => void }
 type Options = { onSuccess?: (value?: unknown) => void; onError?: (error: unknown) => void }
@@ -20,6 +21,8 @@ const h = vi.hoisted(() => ({
   correct: { mutate: vi.fn(), isPending: false },
   markResultOpened: vi.fn(),
   markEnabled: [] as boolean[],
+  reportRequested: [] as string[],
+  download: { mutate: vi.fn(), isPending: false, isError: false, error: null as unknown },
 }))
 
 vi.mock('../hooks/useResultNotifications', () => ({
@@ -36,6 +39,28 @@ vi.mock('../hooks/useClinicalResults', () => ({
   useUpdateClinicalResult: () => h.update,
   useReleaseClinicalResult: () => h.release,
   useCorrectClinicalResult: () => h.correct,
+  // The released result's report: one row per result, as the clinic issued it.
+  useResultReport: (id: string) => {
+    h.reportRequested.push(id)
+    const listed = (h.list.data as { items?: ClinicalResultPublic[] } | undefined)?.items ?? []
+    const result = listed.find((item) => item.id === id) ?? (h.single.data as ClinicalResultPublic | undefined)
+    return {
+      isLoading: false,
+      isError: false,
+      error: null,
+      data: result && {
+        number: '1A2B-3C4D', title: 'Boletim de análises clínicas', service: 'Patologia Clínica', category: result.category,
+        clinic: { name: 'Clínica Teste', address: null, phone: null, nif: null },
+        patient: { name: 'Ana Ferreira', birth_date: '1991-04-12' },
+        clinical_date: result.result_date, validated_at: '2026-09-21T10:00:00Z', validated_by: 'Dra. Rita Sousa', issued_at: '2026-09-22T10:00:00Z',
+        rows: [{
+          result_id: result.id, title: result.title, value: result.value, unit: result.unit, reference_range: result.reference_range,
+          flag: null, summary: result.summary, document_id: result.document_id, document_is_image: false, corrects_previous: false,
+        }],
+      },
+    }
+  },
+  useDownloadResultReport: () => h.download,
 }))
 
 vi.mock('../hooks/useDocuments', () => ({
@@ -93,8 +118,17 @@ function page(items: ClinicalResultPublic[], total = items.length): Query {
 }
 
 function renderSection(ui: ReactElement, url = '/patient/resultados') {
-  return render(<MemoryRouter initialEntries={[url]}>{ui}</MemoryRouter>)
+  const result = render(<MemoryRouter initialEntries={[url]}>{ui}</MemoryRouter>)
+  openCreateForm('Novo resultado')
+  return result
 }
+
+/** The create form now opens in a side sheet from the section header: open it when offered. */
+function openCreateForm(name: string) {
+  const button = screen.queryByRole('button', { name })
+  if (button) fireEvent.click(button)
+}
+
 
 describe('ClinicalResultsSection', () => {
   beforeEach(() => {
@@ -107,6 +141,8 @@ describe('ClinicalResultsSection', () => {
     h.correct = { mutate: vi.fn(), isPending: false }
     h.markResultOpened = vi.fn()
     h.markEnabled = []
+    h.reportRequested = []
+    h.download = { mutate: vi.fn(), isPending: false, isError: false, error: null }
   })
 
   it('shows the loading state', () => {
@@ -134,21 +170,29 @@ describe('ClinicalResultsSection', () => {
     renderSection(<ClinicalResultsSection patientId="patient-1" canManage={false} patientArea />)
     const list = screen.getByRole('list', { name: 'Lista de resultados' })
     expect(within(list).getByText('Hemoglobina')).toBeInTheDocument()
-    expect(within(list).getByText(/13\.5 g\/dL \(referência: 12-16\)/)).toBeInTheDocument()
+    expect(within(list).getByText(/20\/09\/2026 · Análises laboratoriais · 13\.5 g\/dL/)).toBeInTheDocument()
+    // The patient has one thing to do with a result, open it: no menu, the row is the button.
+    expect(within(list).queryByRole('button', { name: /Ações/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('form', { name: 'Registar resultado' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Disponibilizar' })).not.toBeInTheDocument()
     expect(screen.queryByText('Rascunho')).not.toBeInTheDocument()
 
-    await user.click(within(list).getByRole('button', { name: 'Ver detalhe' }))
-    expect(within(list).getByText('Dentro dos valores normais.')).toBeInTheDocument()
+    await user.click(within(list).getByRole('button', { name: /Hemoglobina/ }))
+    // A released result opens as the clinic's report sheet, with its PDF to download.
+    const sheet = within(list).getByRole('article', { name: 'Boletim de análises clínicas n.º 1A2B-3C4D' })
+    expect(within(sheet).getByRole('row', { name: /Hemoglobina 13\.5 g\/dL 12-16/ })).not.toHaveAttribute('aria-current')
+    expect(within(sheet).getByText('Hemoglobina: Dentro dos valores normais.')).toBeInTheDocument()
+    expect(h.reportRequested).toContain('res-1')
+    await user.click(within(list).getByRole('button', { name: 'Descarregar PDF' }))
+    expect(h.download.mutate).toHaveBeenCalledWith({ resultId: 'res-1', fallbackName: 'boletim-2026-09-20.pdf' })
     expect(within(list).getByRole('link', { name: 'Abrir documento' })).toHaveAttribute('href', '/patient/documentos?document=doc-1')
   })
 
   it('highlights and opens the result named by a notification deep link', () => {
     renderSection(<ClinicalResultsSection patientId="patient-1" canManage={false} patientArea />, '/patient/resultados?result=res-1')
-    const row = screen.getByText('Hemoglobina').closest('li') as HTMLElement
+    const row = within(screen.getByRole('list', { name: 'Lista de resultados' })).getAllByRole('listitem')[0]
     expect(row).toHaveAttribute('aria-current', 'true')
-    expect(within(row).getByText('Dentro dos valores normais.')).toBeInTheDocument()
+    expect(within(row).getByText('Hemoglobina: Dentro dos valores normais.')).toBeInTheDocument()
     // Already on the page: no extra request for the single result.
     expect(h.singleRequested.every((id) => id === null)).toBe(true)
   })
@@ -212,7 +256,7 @@ describe('ClinicalResultsSection', () => {
     await user.type(within(form).getByLabelText('Valor'), '13.5')
     await user.type(within(form).getByLabelText('Unidade'), 'g/dL')
     await user.type(within(form).getByLabelText(/Data do resultado/), '2026-09-20')
-    await user.selectOptions(within(form).getByLabelText('Documento associado (opcional)'), 'doc-1')
+    await chooseOption(user, within(form).getByLabelText('Documento associado (opcional)'), 'doc-1')
     await user.click(within(form).getByRole('button', { name: 'Registar resultado' }))
     expect(h.create.mutate).toHaveBeenLastCalledWith(
       {
@@ -337,10 +381,10 @@ describe('ClinicalResultsSection', () => {
       expect(screen.getByText('Correção')).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Registar correção' })).not.toBeInTheDocument()
       const [correctionRow, correctedRow] = screen.getAllByRole('listitem')
-      await user.click(within(correctionRow).getByRole('button', { name: 'Ver detalhe' }))
+      await user.click(within(correctionRow).getByRole('button', { name: /Hemoglobina/ }))
       expect(within(correctionRow).getByRole('link', { name: 'Ver o resultado original' })).toHaveAttribute('href', '/patient/resultados?result=res-1')
       expect(screen.queryByText(/Motivo da correção/)).not.toBeInTheDocument()
-      await user.click(within(correctedRow).getByRole('button', { name: 'Ver detalhe' }))
+      await user.click(within(correctedRow).getByRole('button', { name: /Hemoglobina/ }))
       expect(within(correctedRow).getByRole('link', { name: 'Ver a versão corrigida' })).toHaveAttribute('href', '/patient/resultados?result=res-7')
       // What the patient was originally shown is still displayed.
       expect(within(correctedRow).getByText(/13\.5 g\/dL/)).toBeInTheDocument()
@@ -352,8 +396,26 @@ describe('ClinicalResultsSection', () => {
       const user = userEvent.setup()
       renderSection(<ClinicalResultsSection patientId="patient-1" canManage={false} patientArea />)
       expect(h.markResultOpened).not.toHaveBeenCalled()
-      await user.click(screen.getByRole('button', { name: 'Ver detalhe' }))
+      await user.click(screen.getByRole('button', { name: /Hemoglobina/ }))
       expect(h.markResultOpened).toHaveBeenCalledWith('res-1')
+    })
+
+    it('shows the analyses issued together as one report and marks them all as opened', async () => {
+      const user = userEvent.setup()
+      const tsh: ClinicalResultPatientView = { ...released, id: 'res-2', title: 'TSH', value: '2.1', unit: 'mUI/L' }
+      const ferritin: ClinicalResultPatientView = { ...released, id: 'res-3', title: 'Ferritina', value: '48', unit: 'ng/mL' }
+      const older: ClinicalResultPatientView = { ...released, id: 'res-4', title: 'Glicemia', result_date: '2026-06-01' }
+      h.list = page([released, tsh, ferritin, older])
+      renderSection(<ClinicalResultsSection patientId="patient-1" canManage={false} patientArea />)
+      const rows = within(screen.getByRole('list', { name: 'Lista de resultados' })).getAllByRole('listitem')
+      expect(rows).toHaveLength(2)
+      expect(rows[0]).toHaveTextContent('Análises clínicas')
+      expect(rows[0]).toHaveTextContent('20/09/2026 · 3 análises: Hemoglobina, TSH, Ferritina')
+      expect(rows[1]).toHaveTextContent('Glicemia')
+      await user.click(within(rows[0]).getByRole('button', { name: /Análises clínicas/ }))
+      expect(within(rows[0]).getByRole('button', { name: /Análises clínicas/ })).toHaveAttribute('aria-expanded', 'true')
+      expect(rows[0]).not.toHaveTextContent('Hemoglobina, TSH')
+      expect(h.markResultOpened.mock.calls.map(([id]) => id).sort()).toEqual(['res-1', 'res-2', 'res-3'])
     })
 
     it('marks a deep-linked result only once it is actually shown', () => {

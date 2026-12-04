@@ -121,6 +121,8 @@ def test_every_role_authenticates_with_correct_identity(world: World):
                 "must_change_password",
                 "mfa_enabled",
                 "mfa_required",
+                "session_locked",
+                "idle_lock_minutes",
                 "pending_action",
             }
             assert isinstance(body["must_change_password"], bool) and isinstance(body["mfa_enabled"], bool)
@@ -702,6 +704,7 @@ def test_patient_never_sees_staff_only_or_administrative_data(world: World):
         "id",
         "clinic_id",
         "full_name",
+        "email",  # the patient's own account email
         "birth_date",
         "phone",
         "address",

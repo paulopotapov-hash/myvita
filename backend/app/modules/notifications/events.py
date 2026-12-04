@@ -181,6 +181,17 @@ class NotificationTarget:
         }
 
 
+# Client cache topic announced with each notification (see app/modules/events).
+_TOPICS = {
+    TargetType.DOCUMENT: "documents",
+    TargetType.CONVERSATION: "conversations",
+    TargetType.RESULT: "results",
+    TargetType.MEDICAL_RECORD: "medical_records",
+    TargetType.APPOINTMENT: "appointments",
+    TargetType.PATIENT: "patients",
+}
+
+
 def notify(
     db: Session,
     event: NotificationEvent,
@@ -247,3 +258,15 @@ def notify(
             index_elements=["user_id", "event_key"], index_where=Notification.event_key.isnot(None)
         )
     db.execute(statement)
+    # Same transaction, same recipient: the live-update event for this change. It is emitted
+    # even when the notification itself was coalesced, because the data still changed.
+    from app.modules.events.outbox import emit
+
+    emit(
+        db,
+        clinic_id=clinic_uuid,
+        recipients=User.id == recipient_uuid,
+        topic=_TOPICS.get(target.type, "notifications") if target is not None else "notifications",
+        resource_id=target.id if target is not None else None,
+        dedupe_key=event_key,
+    )

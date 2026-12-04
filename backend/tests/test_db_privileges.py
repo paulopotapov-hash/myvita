@@ -141,6 +141,8 @@ _NEW_TABLE_GRANTS = {
         },
     ),
     "messages": ((True, True, False, False, False, False, False), {"read_at"}),
+    # Files, photos and voice notes of a conversation: append-only, like the messages.
+    "message_attachments": ((True, True, False, False, False, False, False), set()),
     "invitations": ((True, True, False, False, False, False, False), {"status", "accepted_at"}),
     "appointment_requests": (
         (True, True, False, False, False, False, False),
@@ -149,13 +151,15 @@ _NEW_TABLE_GRANTS = {
             "proposed_staff_id", "proposed_start", "proposed_duration_minutes", "proposed_at", "proposed_by_user_id",
         },
     ),
-    # Patient photos: deleted at once when no longer in use (the only table with DELETE
+    # Patient photos: deleted at once when no longer in use (one of two tables with DELETE
     # among the restricted ones); their files are queued in storage_deletions, never deleted.
     "patient_photos": (
         (True, True, False, True, False, False, False),
         {"status", "storage_key", "decided_by_staff_id", "decided_at", "rejection_reason"},
     ),
     "storage_deletions": ((True, True, False, False, False, False, False), {"attempts", "last_attempt_at", "deleted_at"}),
+    # A professional's photo is replaced by delete + insert: DELETE, never UPDATE.
+    "staff_photos": ((True, True, False, True, False, False, False), set()),
     # Step 7: a reminder sent is a fact: append-only.
     "reminder_deliveries": ((True, True, False, False, False, False, False), set()),
     # Step 6: the waiting list ends by status, never by deletion.
@@ -163,6 +167,8 @@ _NEW_TABLE_GRANTS = {
     "waitlist_offers": ((True, True, False, False, False, False, False), {"status", "decided_at", "new_appointment_id"}),
     # P2.5: the edit and sharing history of a record is append-only.
     "medical_record_revisions": ((True, True, False, False, False, False, False), set()),
+    # Addenda to signed records are facts: append-only.
+    "medical_record_addenda": ((True, True, False, False, False, False, False), set()),
     # Commit 3: clinical history revisions are append-only; entries and medication are
     # soft-deleted (no DELETE) and only their mutable columns can be updated.
     "clinical_history_revisions": ((True, True, False, False, False, False, False), set()),
@@ -193,6 +199,9 @@ _NEW_TABLE_GRANTS = {
             "visibility_changed_at",
             "visibility_changed_by_staff_id",
             "updated_at",
+            "signed_at",
+            "signed_by_staff_id",
+            "content_hash",
         },
     ),
     # P2.4: no DELETE; patient, clinic, author and correction link are fixed at creation.

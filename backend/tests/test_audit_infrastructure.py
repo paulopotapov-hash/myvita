@@ -330,4 +330,5 @@ def test_representative_events_for_every_migrated_module(world: World):
 def test_openapi_exposes_no_audit_read_api(world: World):
     client = TestClient(app)
     paths = client.get("/openapi.json").json()["paths"]
-    assert not [p for p in paths if "audit" in p.lower()]
+    # The only audit surface is the clinic administrator's read-only trail (tests/test_audit_events_api.py).
+    assert {p for p in paths if "audit" in p.lower()} == {"/api/v1/audit-events", "/api/v1/audit-events/export", "/api/v1/audit-events/alerts"}

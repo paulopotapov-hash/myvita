@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Button } from './Button'
+import { ConfirmDialog } from './ConfirmDialog'
 import { EmptyState } from './EmptyState'
 import { ErrorState } from './ErrorState'
 import { LoadingSpinner } from './LoadingSpinner'
@@ -10,6 +11,7 @@ import { toUserMessage } from '../lib/errorMessages'
 import { formatDateTime } from '../lib/formatDate'
 import { consentCreateSchema, zodErrorsToRecord } from '../lib/validation'
 import type { ConsentType } from '../types/api'
+import { ClinicalSelect } from './ClinicalSelect'
 
 const CONSENT_LABELS: Record<ConsentType, string> = {
   treatment: 'Tratamento',
@@ -27,6 +29,7 @@ export function ConsentSection({ patientId, canManage }: { patientId: string; ca
   const [errors, setErrors] = useState<Record<string, string>>({})
   const formRef = useFocusFirstInvalid(errors)
   const [success, setSuccess] = useState('')
+  const [consentToRevoke, setConsentToRevoke] = useState<string | null>(null)
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -47,12 +50,12 @@ export function ConsentSection({ patientId, canManage }: { patientId: string; ca
   }
 
   function confirmRevoke(consentId: string) {
-    if (!window.confirm('Revogar este consentimento? O registo continuará visível no histórico.')) return
     setSuccess('')
     setErrors({})
     revoke.mutate(consentId, {
       onSuccess: () => {
         setErrors({})
+        setConsentToRevoke(null)
         setSuccess('Consentimento revogado. O histórico foi preservado.')
       },
       onError: (error) => setErrors({ _root: toUserMessage(error) }),
@@ -60,27 +63,23 @@ export function ConsentSection({ patientId, canManage }: { patientId: string; ca
   }
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-6">
+    <section className="flex flex-col">
       <div className="mb-5">
         <h2 className="text-lg font-medium">Consentimentos</h2>
         <p className="text-sm text-slate-500">A revogação preserva sempre o registo original no histórico.</p>
       </div>
 
       {canManage && <form ref={formRef} onSubmit={submit} noValidate className="mb-6 grid gap-4 border-b border-slate-200 pb-6 md:grid-cols-3">
-        <div className="flex flex-col gap-1">
-          <label htmlFor="consent-type" className="text-sm font-medium text-slate-700">Tipo</label>
-          <select
-            id="consent-type"
-            value={form.consent_type}
-            onChange={(event) => {
-              const parsed = consentCreateSchema.shape.consent_type.safeParse(event.target.value)
-              if (parsed.success) setForm((current) => ({ ...current, consent_type: parsed.data }))
-            }}
-            className="rounded-md border border-slate-300 px-3 py-2 text-sm"
-          >
-            {Object.entries(CONSENT_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </div>
+        <ClinicalSelect
+          id="consent-type"
+          label="Tipo"
+          value={form.consent_type}
+          onValueChange={(value) => {
+            const parsed = consentCreateSchema.shape.consent_type.safeParse(value)
+            if (parsed.success) setForm((current) => ({ ...current, consent_type: parsed.data }))
+          }}
+          options={Object.entries(CONSENT_LABELS).map(([value, label]) => ({ value, label }))}
+        />
         <TextField
           label="Finalidade"
           value={form.purpose}
@@ -112,11 +111,21 @@ export function ConsentSection({ patientId, canManage }: { patientId: string; ca
                 <p className="mt-1 text-xs text-slate-500">Concedido em {formatDateTime(consent.granted_at)}{consent.revoked_at ? ` · Revogado em ${formatDateTime(consent.revoked_at)}` : ''}</p>
               </div>
               {canManage && consent.status === 'granted' && (
-                <Button variant="secondary" disabled={revoke.isPending} onClick={() => confirmRevoke(consent.id)}>Revogar</Button>
+                <Button variant="secondary" disabled={revoke.isPending} onClick={() => setConsentToRevoke(consent.id)}>Revogar</Button>
               )}
             </li>
           ))}
         </ul>
+      )}
+      {consentToRevoke && (
+        <ConfirmDialog
+          title="Revogar consentimento?"
+          description="O registo continuará visível no histórico."
+          confirmLabel="Confirmar revogação"
+          isPending={revoke.isPending}
+          onCancel={() => setConsentToRevoke(null)}
+          onConfirm={() => confirmRevoke(consentToRevoke)}
+        />
       )}
     </section>
   )

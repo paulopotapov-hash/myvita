@@ -276,6 +276,18 @@ def _corrections_of(db: Session, results: list[ClinicalResult]) -> dict[uuid.UUI
     return {original_id: (correction_id, correction_status) for original_id, correction_id, correction_status in rows}
 
 
+def _image_documents(db: Session, ids: set[uuid.UUID]) -> set[uuid.UUID]:
+    """The linked documents that are pictures (PNG/JPEG), not PDFs."""
+    if not ids:
+        return set()
+    rows = (
+        db.query(Document.id)
+        .filter(Document.id.in_(ids), Document.content_type.in_(("image/png", "image/jpeg")))
+        .all()
+    )
+    return {row[0] for row in rows}
+
+
 def to_public(
     db: Session, results: list[ClinicalResult], user: User
 ) -> list[ClinicalResultStaffView | ClinicalResultPatientView]:
@@ -285,6 +297,7 @@ def to_public(
     }
     names = _staff_names(db, ids)
     corrections = _corrections_of(db, results)
+    images = _image_documents(db, {row.document_id for row in results if row.document_id is not None})
     if user.role == UserRole.PATIENT:
         views: list[ClinicalResultStaffView | ClinicalResultPatientView] = []
         for row in results:
@@ -302,6 +315,7 @@ def to_public(
                     summary=row.summary,
                     result_date=row.result_date,
                     document_id=row.document_id,
+                    document_is_image=row.document_id in images,
                     author_name=names.get(row.author_staff_id, _UNKNOWN_AUTHOR),
                     released_at=row.released_at,
                     # The corrected original is released (a correction needs one).
@@ -330,6 +344,7 @@ def to_public(
                 summary=row.summary,
                 result_date=row.result_date,
                 document_id=row.document_id,
+                document_is_image=row.document_id in images,
                 status=row.status,
                 author_name=names.get(row.author_staff_id, _UNKNOWN_AUTHOR),
                 released_at=row.released_at,

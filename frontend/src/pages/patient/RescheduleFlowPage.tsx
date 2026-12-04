@@ -84,7 +84,7 @@ export function RescheduleFlowPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
-      <h1 className="text-2xl font-semibold text-slate-900">Remarcar consulta</h1>
+      <h1 className="text-3xl font-bold tracking-tight text-slate-900">Remarcar consulta</h1>
       {appointment.isLoading && <LoadingSpinner label="A carregar a consulta…" />}
       {appointment.isError && <ErrorState message={toUserMessage(appointment.error)} onRetry={() => appointment.refetch()} />}
       {data && (
@@ -157,7 +157,7 @@ export function RescheduleFlowPage() {
           )}
 
           {step === 2 && slot && (
-            <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4">
+            <div className="flex flex-col gap-4 rounded-2xl bg-slate-50 p-4">
               <dl className="grid gap-2 text-sm sm:grid-cols-[10rem_1fr]">
                 <dt className="text-slate-500">Passa de</dt>
                 <dd className="font-medium"><span className="first-letter:uppercase">{formatClinicDay(data.scheduled_at)}</span>, {formatClinicTime(data.scheduled_at)} · {data.staff_name}</dd>

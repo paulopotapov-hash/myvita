@@ -33,6 +33,8 @@ backups/
 node_modules/
 dist/
 frontend/coverage/
+frontend/src-tauri/target/
+frontend/src-tauri/gen/schemas/
 
 # Playwright artifacts
 frontend/test-results/
@@ -47,3 +49,5 @@ monitoring/targets/public_https.yml
 
 # Deployment-local TLS overlay copied from docker-compose.prod-tls.yml.example.
 docker-compose.prod-tls.yml
+.env.demo.local
+.local-demo/

@@ -55,9 +55,13 @@ def test_clinic_directory_is_not_enumerable_without_public_registration(world: W
 
 
 def test_there_is_no_platform_support_role_export_or_audit_read_surface():
-    """No platform-wide support/export surface and no tenant-facing audit read API."""
+    """No platform-wide support/export surface; the only audit read API is the clinic administrator's own trail."""
     assert {role.value for role in UserRole} == {"patient", "staff", "clinic_admin"}
+    audit_trail = {"/api/v1/audit-events", "/api/v1/audit-events/export", "/api/v1/audit-events/alerts"}  # the clinic administrator's own, read-only trail
     for path, operations in app.openapi()["paths"].items():
+        if path in audit_trail:
+            assert set(operations) == {"get"}, path
+            continue
         assert not any(word in path.lower() for word in ("export", "audit", "support", "admin/")), path
         assert "put" not in operations, path
         if "delete" in operations:

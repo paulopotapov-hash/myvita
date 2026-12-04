@@ -17,7 +17,7 @@ export function ErrorState({ message, onRetry }: Props) {
         <button
           type="button"
           onClick={onRetry}
-          className="rounded-md border border-red-300 bg-white px-4 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100"
+          className="rounded-lg border border-red-300 bg-white px-4 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100"
         >
           Tentar novamente
         </button>

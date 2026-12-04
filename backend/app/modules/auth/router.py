@@ -25,6 +25,7 @@ from app.core.rate_limit import (
 from app.core.security import (
     clear_session_cookie,
     get_current_user,
+    get_current_user_allow_locked,
     get_current_user_allow_pending,
     hash_password,
     mfa_enabled_for,
@@ -33,7 +34,7 @@ from app.core.security import (
     set_session_cookie,
     verify_password,
 )
-from app.models import AuditAction, AuditResult, Patient, Staff, User, UserRole
+from app.models import AuditAction, AuditResult, Clinic, Patient, SessionLock, Staff, User, UserRole
 from app.modules.auth import mfa_service, password_reset
 from app.modules.auth.schemas import (
     GenericMessage,
@@ -46,6 +47,8 @@ from app.modules.auth.schemas import (
     PasswordChangeRequest,
     PasswordResetConfirmRequest,
     PasswordResetRequest,
+    SessionPolicy,
+    SessionUnlockRequest,
     UserPublic,
 )
 from app.modules.auth.service import authenticate
@@ -81,7 +84,9 @@ def _audit(
     )
 
 
-def _public_user(db: Session, user: User, *, mfa_verified: bool = False) -> UserPublic:
+def _public_user(
+    db: Session, user: User, *, mfa_verified: bool = False, session_locked: bool = False
+) -> UserPublic:
     staff = db.query(Staff).filter(Staff.user_id == user.id).first()
     patient = db.query(Patient).filter(Patient.user_id == user.id).first()
     return UserPublic(
@@ -96,7 +101,15 @@ def _public_user(db: Session, user: User, *, mfa_verified: bool = False) -> User
         mfa_enabled=mfa_enabled_for(db, user),
         mfa_required=mfa_required_for(user),
         pending_action=pending_account_action(db, user, session_mfa_verified=mfa_verified),
+        session_locked=session_locked,
+        idle_lock_minutes=_idle_lock_minutes(db, user),
     )
+
+
+def _idle_lock_minutes(db: Session, user: User) -> int | None:
+    if user.clinic_id is None:
+        return None
+    return db.query(Clinic.session_idle_lock_minutes).filter(Clinic.id == user.clinic_id).scalar()
 
 
 def _clear_mfa_challenge(response: Response) -> None:
@@ -195,11 +208,13 @@ def logout(
     request: Request,
     response: Response,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user_allow_pending),
+    user: User = Depends(get_current_user_allow_locked),
 ) -> None:
     # Bump token_epoch, not just clear the cookie: this invalidates the
     # token immediately even if it was copied/stolen before logout.
     user.token_epoch += 1
+    # Every session of this user ends with the epoch bump; their lock rows go with them.
+    db.query(SessionLock).filter(SessionLock.user_id == user.id).delete()
     db.commit()
     logger.info("Logout: user_id=%s", user.id)
     _audit(request, AuditAction.LOGOUT, user=user)
@@ -208,9 +223,93 @@ def logout(
 
 @router.get("/me", response_model=UserPublic)
 def me(
-    request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user_allow_pending)
+    request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user_allow_locked)
 ) -> UserPublic:
+    return _public_user(
+        db, user, mfa_verified=request.state.session_mfa_verified, session_locked=request.state.session_locked
+    )
+
+
+# --- Session lock ---------------------------------------------------------------------------------
+
+MAX_FAILED_UNLOCKS = 5
+
+
+@router.post("/lock", status_code=204)
+def lock_session(
+    request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user_allow_locked)
+) -> None:
+    """Lock this session (manually, or after the clinic's inactivity limit). Idempotent.
+
+    The session is not revoked: after POST /auth/unlock it resumes as it was. Until then
+    every other endpoint answers 423, so nothing clinical can be read or changed.
+    """
+    issued_at = request.state.session_issued_at
+    if not request.state.session_locked:
+        db.add(SessionLock(user_id=user.id, token_issued_at=issued_at))
+        db.commit()
+        _audit(request, AuditAction.SESSION_LOCKED, user=user)
+
+
+@router.post("/unlock", response_model=UserPublic)
+@per_ip(LOGIN_RATE_LIMIT)
+def unlock_session(
+    request: Request,
+    payload: SessionUnlockRequest,
+    response: Response,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user_allow_locked),
+) -> UserPublic:
+    """Re-authenticate with the account password to resume a locked session.
+
+    A wrong password never unlocks; after MAX_FAILED_UNLOCKS attempts the session is
+    revoked for good (full sign-in required).
+    """
+    issued_at = request.state.session_issued_at
+    lock = (
+        db.query(SessionLock)
+        .filter(SessionLock.user_id == user.id, SessionLock.token_issued_at == issued_at)
+        .with_for_update()
+        .first()
+    )
+    if lock is None:
+        return _public_user(db, user, mfa_verified=request.state.session_mfa_verified)
+    if not verify_password(payload.password, user.hashed_password):
+        lock.failed_unlocks += 1
+        revoked = lock.failed_unlocks >= MAX_FAILED_UNLOCKS
+        if revoked:
+            user.token_epoch += 1
+            db.query(SessionLock).filter(SessionLock.user_id == user.id).delete()
+        db.commit()
+        _audit(request, AuditAction.SESSION_UNLOCK_FAILED, user=user, result=AuditResult.FAILURE)
+        if revoked:
+            clear_session_cookie(response)
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Demasiadas tentativas. Inicia sessão novamente.",
+            )
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Palavra-passe incorreta.")
+    db.delete(lock)
+    db.commit()
+    _audit(request, AuditAction.SESSION_UNLOCKED, user=user)
     return _public_user(db, user, mfa_verified=request.state.session_mfa_verified)
+
+
+@router.patch("/session-policy", response_model=SessionPolicy)
+def update_session_policy(
+    request: Request,
+    payload: SessionPolicy,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> SessionPolicy:
+    """The clinic administrator sets the clinic's inactivity limit (1 to 60 minutes)."""
+    if user.role != UserRole.CLINIC_ADMIN or user.clinic_id is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sem permissões para alterar a política.")
+    clinic = db.query(Clinic).filter(Clinic.id == user.clinic_id).one()
+    clinic.session_idle_lock_minutes = payload.idle_lock_minutes
+    db.commit()
+    _audit(request, AuditAction.SESSION_POLICY_UPDATED, user=user)
+    return SessionPolicy(idle_lock_minutes=clinic.session_idle_lock_minutes)
 
 
 @router.post("/change-password", status_code=204)

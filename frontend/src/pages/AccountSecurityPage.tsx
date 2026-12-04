@@ -48,8 +48,8 @@ export function AccountSecurityPage() {
 
   return (
     <div className="max-w-xl">
-      <h1 className="mb-6 text-2xl font-semibold text-slate-900">Segurança da conta</h1>
-      <section className="rounded-xl border border-slate-200 bg-white p-6">
+      <h1 className="mb-6 text-3xl font-bold tracking-tight text-slate-900">Segurança da conta</h1>
+      <section className="rounded-2xl bg-slate-50 p-6">
         <h2 className="mb-4 text-lg font-medium">Alterar palavra-passe</h2>
         <form ref={formRef} onSubmit={submit} noValidate className="flex flex-col gap-4">
           <TextField label="Palavra-passe atual" required type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} error={fieldErrors.current_password} />
@@ -60,7 +60,7 @@ export function AccountSecurityPage() {
           <Button type="submit" isLoading={change.isPending}>Alterar palavra-passe</Button>
         </form>
       </section>
-      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6">
+      <section className="mt-6 rounded-2xl bg-slate-50 p-6">
         <h2 className="mb-4 text-lg font-medium">Autenticação de dois fatores</h2>
         {user?.mfa_enabled ? (
           <p className="text-sm text-teal-700">Ativa. Se perderes o dispositivo, usa um código de recuperação ou pede ao administrador da clínica para a repor.</p>

@@ -12,7 +12,7 @@ const BADGE_SR: Record<NavBadge, (count: number) => string> = {
   notifications: (count) => (count === 1 ? '1 notificação por ler' : `${count} notificações por ler`),
 }
 
-/** The account's sections, with icons and unread badges. Shared by the desktop sidebar and the mobile drawer. */
+/** The account's sections, with icons and unread badges, in the mobile drawer (same teal accent in every area). */
 export function NavList({ items, homePath, badges, onNavigate }: {
   items: NavItem[]
   homePath: string
@@ -30,15 +30,15 @@ export function NavList({ items, homePath, badges, onNavigate }: {
               end={item.to === homePath}
               onClick={onNavigate}
               className={({ isActive }) =>
-                `flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-base font-medium ${
-                  isActive ? 'bg-teal-50 text-teal-800' : 'text-slate-700 hover:bg-slate-100'
+                `flex min-h-12 items-center gap-3 rounded-xl px-3 py-2 text-base ${
+                  isActive ? 'bg-slate-100 font-semibold text-slate-900' : 'font-medium text-slate-800 hover:bg-slate-100'
                 }`
               }
             >
-              <Icon name={item.icon} className="h-6 w-6 shrink-0" />
+              <Icon name={item.icon} className="h-6 w-6 shrink-0 text-teal-700" />
               <span className="flex-1">{item.label}</span>
               {item.badge && count > 0 && (
-                <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-teal-700 px-2 py-0.5 text-sm font-semibold text-white">
+                <span className={`inline-flex min-w-6 items-center justify-center rounded-full bg-red-500 px-2 py-0.5 text-sm font-semibold text-white`}>
                   <span aria-hidden="true">{badgeText(count)}</span>
                   <span className="sr-only">{`, ${BADGE_SR[item.badge](count)}`}</span>
                 </span>
@@ -91,18 +91,18 @@ export function NavDrawer({ id, open, onClose, items, homePath, badges }: {
   return (
     <div className="fixed inset-0 z-40 lg:hidden">
       {/* Tapping outside the panel closes it; keyboard users have Escape and the close button. */}
-      <div className="absolute inset-0 bg-slate-900/40" aria-hidden="true" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" aria-hidden="true" onClick={onClose} />
       <div
         id={id}
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label="Menu"
-        className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-white shadow-xl"
+        className="animate-drawer-in absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-white shadow-2xl"
       >
         <div className="flex h-16 items-center justify-between px-4">
-          <span className="flex items-center gap-1.5 text-lg font-semibold tracking-tight text-teal-700">
-            myVita <Logo size="header" alt="" />
+          <span className="flex items-center gap-1.5 text-base font-semibold tracking-tight text-slate-900">
+            <Logo size="header" alt="" /> myVita
           </span>
           <button
             ref={closeRef}

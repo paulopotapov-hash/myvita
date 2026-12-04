@@ -22,6 +22,34 @@ export function useClinicalResult(resultId: string | null) {
   })
 }
 
+/** The report of a released result, as the clinic issued it. */
+export function useResultReport(resultId: string, enabled = true) {
+  return useQuery({
+    queryKey: ['results', resultId, 'report'],
+    queryFn: ({ signal }) => clinicalResultsService.report(resultId, signal),
+    enabled: enabled && Boolean(resultId),
+    retry: false,
+  })
+}
+
+/** Saves the report PDF the way documents are saved (a download). */
+export function useDownloadResultReport() {
+  return useMutation({
+    mutationFn: async ({ resultId, fallbackName }: { resultId: string; fallbackName: string }) => {
+      const { blob, filename } = await clinicalResultsService.reportPdf(resultId)
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = filename ?? fallbackName
+      anchor.rel = 'noopener'
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      URL.revokeObjectURL(url)
+    },
+  })
+}
+
 function useInvalidateResults(patientId: string) {
   const client = useQueryClient()
   return () => Promise.all([

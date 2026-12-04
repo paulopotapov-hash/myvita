@@ -1,5 +1,6 @@
 import type { IconName } from '../components/Icon'
 import type { UserPublic } from '../types/api'
+import { hyperspaceProfile, PROFILE_LABELS } from './hyperspace'
 import { canUseMessaging } from './messaging'
 
 export type NavBadge = 'notifications' | 'messages'
@@ -62,23 +63,25 @@ export function navigationFor(user: Pick<UserPublic, 'role' | 'staff_role'>): Na
         { to: '/app/agendas', label: 'Agendas', icon: 'calendarPlus' },
         { to: '/app/equipa', label: 'Equipa', icon: 'team' },
         { to: '/app/contas', label: 'Contas', icon: 'key' },
+        { to: '/app/auditoria', label: 'Auditoria', icon: 'shield' },
         { to: '/app/notificacoes', label: 'Notificações', icon: 'bell', badge: 'notifications' },
       ],
     }
   }
+  const profile = hyperspaceProfile(user)
   const items: NavItem[] = [
-    { to: '/app', label: 'Início', icon: 'home' },
-    { to: '/app/consultas', label: 'Consultas', icon: 'calendar' },
-    // Scheduling: administrative staff configure agendas; professionals see their own week.
+    { to: '/app', label: 'Início', icon: 'home', pageTitle: profile === 'reception' ? 'Receção' : 'Painel' },
+    // Scheduling: administrative staff (reception) configure agendas; professionals work from their own.
     ...(user.staff_role === 'admin'
       ? [{ to: '/app/agendas', label: 'Agendas', icon: 'calendarPlus' } as NavItem]
       : [{ to: '/app/agenda', label: 'A minha agenda', icon: 'calendarPlus' } as NavItem]),
+    { to: '/app/consultas', label: 'Consultas', icon: 'calendar' },
     { to: '/app/pacientes', label: 'Pacientes', icon: 'users' },
     { to: '/app/mensagens', label: 'Mensagens', icon: 'chat', badge: 'messages' },
     { to: '/app/notificacoes', label: 'Notificações', icon: 'bell', badge: 'notifications' },
   ]
   return {
-    areaLabel: 'Profissional de saúde',
+    areaLabel: profile ? PROFILE_LABELS[profile] : 'Profissional de saúde',
     homePath: '/app',
     account,
     // Messaging is for doctors/nurses only (the backend enforces it too).

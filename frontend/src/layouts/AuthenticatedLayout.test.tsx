@@ -51,10 +51,12 @@ beforeEach(() => {
 })
 
 describe('header and navigation drawer', () => {
-  it('shows the logo as a home link and the avatar with the user initials', async () => {
+  it('shows the logo as a home link and the avatar (initials) as a link to the profile', async () => {
     renderPatientShell()
-    const account = await screen.findByRole('button', { name: 'Menu da conta' })
-    expect(account).toHaveTextContent('AS')
+    await screen.findByRole('button', { name: 'Menu da conta' })
+    const avatar = screen.getByRole('link', { name: 'O meu perfil' })
+    expect(avatar).toHaveTextContent('AS')
+    expect(avatar).toHaveAttribute('href', '/patient/perfil')
     expect(screen.getByRole('link', { name: /myVita\s*, página inicial/ })).toHaveAttribute('href', '/patient')
   })
 

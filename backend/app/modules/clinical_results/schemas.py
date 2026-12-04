@@ -142,6 +142,8 @@ class ClinicalResultStaffView(BaseModel):
     summary: str | None
     result_date: date
     document_id: uuid.UUID | None
+    # The linked document is a PNG/JPEG (an X-ray, a scan): clients may show it as a picture.
+    document_is_image: bool = False
     status: ClinicalResultStatus
     author_name: str
     released_at: datetime | None
@@ -174,6 +176,8 @@ class ClinicalResultPatientView(BaseModel):
     summary: str | None
     result_date: date
     document_id: uuid.UUID | None
+    # The linked document is a PNG/JPEG (an X-ray, a scan): clients may show it as a picture.
+    document_is_image: bool = False
     author_name: str
     released_at: datetime
     corrects_result_id: uuid.UUID | None
@@ -183,3 +187,46 @@ class ClinicalResultPatientView(BaseModel):
 ClinicalResultPublic = Annotated[
     ClinicalResultStaffView | ClinicalResultPatientView, Field(discriminator="view")
 ]
+
+
+class ReportClinic(BaseModel):
+    name: str
+    address: str | None
+    phone: str | None
+    nif: str | None
+
+
+class ReportPatient(BaseModel):
+    name: str
+    birth_date: date | None
+
+
+class ReportRow(BaseModel):
+    result_id: uuid.UUID
+    title: str
+    value: str | None
+    unit: str | None
+    reference_range: str | None
+    # "low" / "high" when the value falls outside a numeric reference range.
+    flag: Literal["low", "high"] | None
+    summary: str | None
+    document_id: uuid.UUID | None
+    document_is_image: bool
+    corrects_previous: bool
+
+
+class ClinicalResultReport(BaseModel):
+    """The report the clinic issues for a released result and the results issued with it
+    (same category, clinical date and responsible professional). Same content as the PDF."""
+
+    number: str
+    title: str
+    service: str
+    category: ClinicalResultCategory
+    clinic: ReportClinic
+    patient: ReportPatient
+    clinical_date: date
+    validated_at: datetime
+    validated_by: str
+    issued_at: datetime
+    rows: list[ReportRow]

@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -37,6 +38,19 @@ class StaffPublic(BaseModel):
     is_active: bool
 
     model_config = {"from_attributes": True}
+
+
+class MyStaffProfile(BaseModel):
+    """The caller's own professional data, for "O meu perfil" (staff and clinic admins).
+
+    `staff_id` and the professional fields are null for a clinic admin without a staff profile.
+    """
+
+    staff_id: uuid.UUID | None
+    staff_role: StaffRole | None
+    specialty: str | None
+    license_number: str | None
+    member_since: datetime
 
 
 class StaffRoleUpdateRequest(RequestModel):

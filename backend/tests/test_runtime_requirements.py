@@ -35,7 +35,7 @@ def _top_level_imports() -> set[str]:
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                 names.add(node.module.split(".")[0])
     stdlib = set(sys.stdlib_module_names)
-    return {n for n in names if n not in stdlib and n != "app"}
+    return {n for n in names if n not in stdlib and n not in {"app", "dev_only"}}  # dev_only is excluded from production images
 
 
 def test_every_third_party_import_is_pinned_in_runtime_requirements():

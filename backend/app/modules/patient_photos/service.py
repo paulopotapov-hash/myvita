@@ -9,8 +9,9 @@ Rules (see app/models/patient_photo.py for the data and the retention decision):
   only the reason, which the patient sees until their next upload.
 - The patient may remove their pending or approved photo; it is deleted.
 - The image is served to the patient (their pending and approved photos), to staff who
-  may open the patient's file (`VIEW_PATIENT`; approved photo only) and to the approving
-  doctors (pending photo too). Anyone else gets the same 403/404 as for the patient file.
+  may open the patient's file (`VIEW_PATIENT`; approved photo only), to administrative
+  staff and the clinic administrator as part of the identification (approved photo only,
+  decision of 2026-12-01) and to the approving doctors (pending photo too). Anyone else gets the same 403/404 as for the patient file.
 
 Deleting a photo deletes its row in the same transaction that queues its file in
 `storage_deletions`; the file is removed right after the commit, and if that fails the
@@ -298,6 +299,19 @@ def remove(db: Session, user: User, photo_id: uuid.UUID) -> Outcome:
     return outcome
 
 
+def _may_view(db: Session, user: User, patient_id: uuid.UUID) -> None:
+    """Who may see a patient's approved photo: whoever may open the patient's file
+    (`VIEW_PATIENT`), and, since 2026-12-01, administrative staff and the clinic
+    administrator, for whom the photo is part of the patient's identification
+    (`VIEW_PATIENT_IDENTIFIERS`, clinic-wide). Anyone else gets the usual 403/404."""
+    try:
+        clinical_access(db, patient_id, user, ClinicalAction.VIEW_PATIENT)
+    except HTTPException as exc:
+        if exc.status_code != status.HTTP_403_FORBIDDEN:
+            raise
+        clinical_access(db, patient_id, user, ClinicalAction.VIEW_PATIENT_IDENTIFIERS)
+
+
 def image(db: Session, user: User, photo_id: uuid.UUID) -> bytes:
     """The stored JPEG, if the caller may see this photo (403/404 otherwise)."""
     photo = db.query(PatientPhoto).filter(PatientPhoto.id == photo_id, PatientPhoto.clinic_id == user.clinic_id).first()
@@ -307,7 +321,7 @@ def image(db: Session, user: User, photo_id: uuid.UUID) -> bytes:
         if _own_patient(db, user).id != photo.patient_id:
             raise _not_found()
     else:
-        clinical_access(db, photo.patient_id, user, ClinicalAction.VIEW_PATIENT)
+        _may_view(db, user, photo.patient_id)
         if photo.status != PatientPhotoStatus.APPROVED and approver(db, user, photo.patient_id) is None:
             raise _not_found()
     with storage().open(photo.storage_key) as handle:
@@ -320,7 +334,7 @@ def mine(db: Session, user: User) -> dict[PatientPhotoStatus, PatientPhoto]:
 
 def for_staff(db: Session, user: User, patient_id: uuid.UUID) -> tuple[PatientPhoto | None, PatientPhoto | None, bool]:
     """(approved photo, pending photo if the caller approves, whether the caller approves)."""
-    clinical_access(db, patient_id, user, ClinicalAction.VIEW_PATIENT)
+    _may_view(db, user, patient_id)
     photos = _photos(db, patient_id)
     reviews = approver(db, user, patient_id) is not None
     return photos.get(PatientPhotoStatus.APPROVED), photos.get(PatientPhotoStatus.PENDING) if reviews else None, reviews

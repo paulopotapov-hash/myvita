@@ -26,13 +26,13 @@ export function StaffDashboard() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-semibold text-slate-900">Olá, {user?.full_name}</h1>
+        <h1 className="text-3xl font-bold tracking-tight text-slate-900">Olá, {user?.full_name}</h1>
         <p className="text-slate-500">
           {patients.data ? `${patients.data.length} paciente(s) nesta clínica.` : 'Resumo do dia.'}
         </p>
       </div>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6">
+      <section className="rounded-2xl bg-slate-50 p-6">
         <h2 className="mb-4 text-lg font-medium text-slate-900">Consultas de hoje</h2>
         {appointments.isLoading && <LoadingSpinner />}
         {appointments.isError && (
@@ -60,17 +60,17 @@ export function StaffDashboard() {
       <div className="flex flex-wrap gap-3">
         <Link
           to="/app/consultas"
-          className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >
           Ver todas as consultas
         </Link>
         <Link
           to="/app/pacientes"
-          className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >
           Ver pacientes
         </Link>
-        <Link to="/app/consultas" className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Marcar consulta</Link>
+        <Link to="/app/consultas" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Marcar consulta</Link>
       </div>
     </div>
   )

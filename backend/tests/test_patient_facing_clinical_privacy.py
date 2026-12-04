@@ -155,6 +155,8 @@ PATIENT_APPOINTMENT_KEYS = {
     "view", "id", "staff_name", "scheduled_at", "ends_at", "duration_minutes", "status", "reason",
     "appointment_type", "specialty", "location", "can_change", "change_until", "booking_mode",
     "patient_confirmed_at", "can_confirm",
+    # The professional's photo id: an opaque id of the photo, never the staff or user id.
+    "staff_photo_id",
 }
 PATIENT_CONSENT_KEYS = {
     "view",

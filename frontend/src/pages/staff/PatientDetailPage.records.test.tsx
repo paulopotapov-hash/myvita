@@ -31,6 +31,8 @@ vi.mock('../../hooks/useSession', () => ({
 }))
 
 vi.mock('../../components/PatientIdentifiersCard', () => ({ PatientIdentifiersCard: () => null }))
+// Signature and addenda have their own tests (RecordSignature.test.tsx).
+vi.mock('../../components/RecordSignature', () => ({ RecordSignature: () => null }))
 
 vi.mock('../../hooks/useClinicData', () => ({
   usePatient: () => ({
@@ -123,7 +125,9 @@ async function openRecords(user: ReturnType<typeof userEvent.setup>) {
     </MemoryRouter>,
   )
   await user.click(screen.getByRole('tab', { name: 'Registos clínicos' }))
-  return screen.getByRole('tabpanel')
+  // The create form opens in a side sheet (on <body>) from "Nova nota".
+  await user.click(screen.getByRole('button', { name: 'Nova nota' }))
+  return document.body
 }
 
 describe('Medical records section (staff file and patient health summary)', () => {
@@ -251,7 +255,7 @@ describe('Medical records section (staff file and patient health summary)', () =
     const options = h.create.mutate.mock.calls[0][1] as Options
     act(() => options.onSuccess?.())
     expect(within(panel).getByRole('status')).toHaveTextContent('Registo clínico guardado.')
-    expect(within(panel).getByLabelText('Título do registo')).toHaveValue('')
+    expect(within(panel).queryByLabelText('Título do registo')).not.toBeInTheDocument()  // the side sheet closes after saving
   })
 
   it('edits a record as a new version with the optimistic-concurrency token and lists its revisions', async () => {

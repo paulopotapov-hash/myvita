@@ -6,6 +6,7 @@ import { MESSAGE_MAX_LENGTH } from '../../types/api'
 import { ConversationPage } from './ConversationPage'
 import { DOCTOR_USER, PATIENT_USER, conversation, json, message, mockFetch, renderAt } from './messagesTestUtils'
 import type { ConversationPublic, MessagePublic } from '../../types/api'
+import { chooseOption } from '../../test/chooseOption'
 
 /** The fake backend keeps who wrote each message; the API only says `is_mine`. */
 type FakeMessage = MessagePublic & { author: string }
@@ -112,7 +113,7 @@ describe('ConversationPage', () => {
     const { calls } = fakeBackend({ currentUserId: DOCTOR_USER.id })
     renderAt('/app/mensagens/conv-1', routes)
     expect(await screen.findByText('Ainda não há mensagens')).toBeInTheDocument()
-    expect(screen.getByText('Conversa com o paciente Ana Paciente · aberta por Dr. Rui')).toBeInTheDocument()
+    expect(screen.getByText(/· aberta por Dr. Rui$/)).toBeInTheDocument()
     expect(calls.some((call) => call.path.endsWith('/read'))).toBe(false)
   })
 
@@ -244,9 +245,11 @@ describe('ConversationPage', () => {
       session.user = NURSE_USER
       const { calls } = fakeBackend({ currentUserId: NURSE_USER.id, conversation: { status: 'waiting_for_team', team: { needs_doctor_review: false, escalated_at: null, escalated_by_name: null, closed_by_name: null } } })
       renderAt('/app/mensagens/conv-1', routes)
+      // Status and actions live in the header's "⋯" menu.
+      await userEvent.click(await screen.findByRole('button', { name: 'Mais opções' }))
       const panel = await screen.findByRole('region', { name: 'Gestão da conversa' })
       expect(within(panel).queryByRole('button', { name: 'Encerrar conversa' })).not.toBeInTheDocument()
-      await userEvent.selectOptions(within(panel).getByLabelText('Estado'), 'waiting_for_patient')
+      await chooseOption(userEvent.setup(), within(panel).getByLabelText('Estado'), 'waiting_for_patient')
       await userEvent.click(within(panel).getByRole('button', { name: 'Pedir revisão médica' }))
       await waitFor(() => expect(calls.filter((call) => call.method === 'POST' && call.path !== '/api/v1/conversations/conv-1/read').map((call) => call.path)).toEqual([
         '/api/v1/conversations/conv-1/status',
@@ -260,6 +263,8 @@ describe('ConversationPage', () => {
       const { calls } = fakeBackend({ currentUserId: DOCTOR_USER.id, conversation: { team: { needs_doctor_review: true, escalated_at: '2026-10-02T09:00:00Z', escalated_by_name: 'Enf. Sara', closed_by_name: null } } })
       renderAt('/app/mensagens/conv-1', routes)
       expect(await screen.findByText('Revisão médica pedida por Enf. Sara')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Encerrar conversa' })).not.toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Mais opções' }))
       await userEvent.click(screen.getByRole('button', { name: 'Encerrar conversa' }))
       const dialog = screen.getByRole('alertdialog')
       expect(dialog).toHaveTextContent('só de leitura')

@@ -9,8 +9,13 @@ import { PatientsPage } from './PatientsPage'
 const { usePatientsPage } = vi.hoisted(() => ({ usePatientsPage: vi.fn() }))
 
 vi.mock('../../hooks/useClinicData', () => ({ usePatientsPage }))
+vi.mock('../../hooks/usePatientPhoto', () => ({ usePatientPhoto: () => ({ data: undefined }) }))
 // The invitation panel has its own tests (PatientInvitationsPanel.test.tsx).
-vi.mock('../../components/PatientInvitationsPanel', () => ({ PatientInvitationsPanel: () => null }))
+vi.mock('../../components/PatientInvitationsPanel', () => ({
+  InvitePatientForm: () => <p>Formulário de convite</p>,
+  PendingPatientInvitations: () => <p>Lista de convites pendentes</p>,
+}))
+vi.mock('../../hooks/usePatientInvitations', () => ({ usePendingPatientInvitations: () => ({ pending: {}, invitations: [{ id: 'i1' }] }) }))
 vi.mock('../../hooks/useSession', () => ({
   useSession: () => ({ user: { role: 'staff', staff_role: 'doctor' } }),
 }))
@@ -45,10 +50,10 @@ describe('PatientsPage', () => {
 
     expect(screen.getByText('Página 1 de 2 · 21 pacientes')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Seguinte' }))
-    expect(usePatientsPage).toHaveBeenLastCalledWith(2, 20, '')
+    expect(usePatientsPage).toHaveBeenLastCalledWith(2, 20, '', 'name')
     // The updated URL now carries the full filter + page context so that a
     // later back-navigation restores search and page together.
-    expect(screen.getByRole('link', { name: 'Abrir ficha' })).toHaveAttribute('href', '/app/pacientes/p1?page=2')
+    expect(screen.getAllByRole('link').find((link) => link.getAttribute('href')?.startsWith('/app/pacientes/p1'))).toHaveAttribute('href', '/app/pacientes/p1?page=2')
 
   })
 
@@ -68,9 +73,9 @@ describe('PatientsPage', () => {
     renderPatientsPage()
 
     await user.click(screen.getByRole('button', { name: 'Seguinte' }))
-    expect(usePatientsPage).toHaveBeenLastCalledWith(2, 20, '')
+    expect(usePatientsPage).toHaveBeenLastCalledWith(2, 20, '', 'name')
     await user.click(screen.getByRole('button', { name: 'Anterior' }))
-    expect(usePatientsPage).toHaveBeenLastCalledWith(1, 20, '')
+    expect(usePatientsPage).toHaveBeenLastCalledWith(1, 20, '', 'name')
     expect(screen.getByText('Página 1 de 2 · 21 pacientes')).toBeInTheDocument()
   })
 
@@ -95,7 +100,7 @@ describe('PatientsPage', () => {
     // The debounce (300 ms) has elapsed and the request for the final value
     // is in flight exactly once; no request has been sent mid-typing.
     await waitFor(() => {
-      expect(usePatientsPage).toHaveBeenLastCalledWith(1, 20, 'Ana')
+      expect(usePatientsPage).toHaveBeenLastCalledWith(1, 20, 'Ana', 'name')
     })
   })
 
@@ -114,7 +119,7 @@ describe('PatientsPage', () => {
     renderPatientsPage('/app/pacientes?search=Ana&page=2')
 
     expect(screen.getByRole('searchbox', { name: 'Pesquisar por nome' })?.getAttribute('value') ?? '').toBe('Ana')
-    expect(usePatientsPage).toHaveBeenLastCalledWith(2, 20, 'Ana')
+    expect(usePatientsPage).toHaveBeenLastCalledWith(2, 20, 'Ana', 'name')
     expect(screen.getByText('Página 2 de 2 · 21 pacientes')).toBeInTheDocument()
   })
 

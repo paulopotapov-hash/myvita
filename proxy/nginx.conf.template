@@ -63,6 +63,12 @@ server {
         include /etc/nginx/proxy_params;
     }
 
+    location = /api/v1/staff-photos {
+        client_max_body_size 6m;
+        proxy_pass http://backend:8000;
+        include /etc/nginx/proxy_params;
+    }
+
     location /api/ {
         proxy_pass http://backend:8000;
         include /etc/nginx/proxy_params;

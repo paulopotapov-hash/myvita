@@ -40,8 +40,21 @@ class UserPublic(BaseModel):
     mfa_required: bool = False
     # What the user must do before anything else works, if anything.
     pending_action: PendingAccountAction | None = None
+    # Session lock: locked now, and the clinic's inactivity limit in minutes (null without a clinic).
+    session_locked: bool = False
+    idle_lock_minutes: int | None = None
 
     model_config = {"from_attributes": True}
+
+
+class SessionUnlockRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    password: str = Field(min_length=1, max_length=1024)
+
+
+class SessionPolicy(BaseModel):
+    model_config = {"extra": "forbid"}
+    idle_lock_minutes: int = Field(ge=1, le=60)
 
 
 class MfaChallengeResponse(BaseModel):

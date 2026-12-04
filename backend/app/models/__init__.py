@@ -3,7 +3,12 @@ Import every model here so Base.metadata is fully populated for Alembic
 autogenerate, and so `from app.models import User` etc. works elsewhere.
 """
 
-from app.models.account_security import MfaRecoveryCode, PasswordResetToken, UserMfa  # noqa: F401
+from app.models.account_security import (  # noqa: F401
+    MfaRecoveryCode,
+    PasswordResetToken,
+    SessionLock,
+    UserMfa,
+)
 from app.models.appointment import Appointment, AppointmentStatus  # noqa: F401
 from app.models.appointment_request import (  # noqa: F401
     OPEN_REQUEST_STATUSES,
@@ -31,18 +36,23 @@ from app.models.clinical_result import (  # noqa: F401
 )
 from app.models.consent import Consent, ConsentStatus, ConsentType  # noqa: F401
 from app.models.conversation import Conversation, ConversationStatus, Message  # noqa: F401
+from app.models.message_attachment import MessageAttachment, MessageAttachmentKind  # noqa: F401
 from app.models.document import Document  # noqa: F401
 from app.models.invitation import Invitation, InvitationStatus  # noqa: F401
 from app.models.medical_record import (  # noqa: F401
     PATIENT_READABLE_VISIBILITIES,
     MedicalRecord,
+    MedicalRecordAddendum,
+    MedicalRecordDraft,
     MedicalRecordRevision,
     MedicalRecordVisibility,
 )
 from app.models.medication import Medication, MedicationStatus  # noqa: F401
 from app.models.notification import Notification  # noqa: F401
+from app.models.outbox import OutboxEvent  # noqa: F401
 from app.models.patient import Patient  # noqa: F401
 from app.models.patient_photo import PatientPhoto, PatientPhotoStatus, StorageDeletion  # noqa: F401
+from app.models.staff_photo import StaffPhoto  # noqa: F401
 from app.models.reminder import ReminderChannel, ReminderDelivery, ReminderStatus  # noqa: F401
 from app.models.scheduling import (  # noqa: F401
     CLINIC_TIME_ZONE,

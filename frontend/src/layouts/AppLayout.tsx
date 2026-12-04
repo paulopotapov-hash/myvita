@@ -1,9 +1,10 @@
 import { useSession } from '../hooks/useSession'
 import { navigationFor } from '../lib/navItems'
-import { AuthenticatedLayout } from './AuthenticatedLayout'
+import { HyperspaceLayout } from './HyperspaceLayout'
 
+/** The professional area (/app): Hyperspace. The patient portal (MyChart) keeps its own shell. */
 export function AppLayout() {
   const { user } = useSession()
   if (!user || user.role === 'patient') return null
-  return <AuthenticatedLayout navigation={navigationFor(user)} />
+  return <HyperspaceLayout navigation={navigationFor(user)} />
 }

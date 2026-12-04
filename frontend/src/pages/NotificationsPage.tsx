@@ -24,7 +24,7 @@ export function NotificationsPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Notificações</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Notificações</h1>
         {notifications.data && <div className="flex items-center gap-3">
           <p className="rounded-full bg-teal-50 px-3 py-1 text-sm font-medium text-teal-800" aria-label={`${notifications.data.items.filter((item) => !item.is_read).length} não lidas nesta página`}>
             {notifications.data.items.filter((item) => !item.is_read).length} não lidas nesta página
@@ -32,7 +32,7 @@ export function NotificationsPage() {
           {notifications.data.items.some((item) => !item.is_read) && <Button variant="secondary" isLoading={markAllRead.isPending} onClick={() => { setActionError(''); markAllRead.mutate(undefined, { onError: (error) => setActionError(toUserMessage(error)) }) }}>Marcar todas como lidas</Button>}
         </div>}
       </div>
-      <section className="rounded-xl border border-slate-200 bg-white p-6">
+      <section className="rounded-2xl bg-slate-50 p-6">
         {actionError && <p role="alert" className="mb-3 text-sm text-red-700">{actionError}</p>}
         {notifications.isLoading && <LoadingSpinner />}
         {notifications.isError && <ErrorState message={toUserMessage(notifications.error)} onRetry={() => notifications.refetch()} />}

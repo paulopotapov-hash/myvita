@@ -23,7 +23,8 @@ export function mockFetch(handler: Handler) {
       calls.push({
         method: init?.method ?? 'GET',
         path: url.pathname + url.search,
-        body: init?.body ? JSON.parse(String(init.body)) : undefined,
+        // Uploads are recorded as their form fields (files as File objects).
+        body: init?.body instanceof FormData ? Object.fromEntries(init.body.entries()) : init?.body ? JSON.parse(String(init.body)) : undefined,
       })
       const response = await handler(url, init)
       if (!response) throw new Error(`Unhandled request ${init?.method ?? 'GET'} ${url.pathname}${url.search}`)

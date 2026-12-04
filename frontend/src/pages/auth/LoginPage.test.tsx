@@ -9,6 +9,7 @@ import { safePostLoginPath } from '../../lib/navigation'
 import { authService } from '../../services/auth'
 
 vi.mock('../../services/auth')
+vi.mock('../../hooks/useLocalDemoMode', () => ({ useLocalDemoMode: () => false, useLocalDemoStatus: () => ({ isError: false }) }))
 
 function renderLoginPage() {
   vi.mocked(authService.me).mockRejectedValue(new ApiError(401, 'unauthorized'))

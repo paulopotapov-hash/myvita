@@ -1,3 +1,4 @@
+import { ConfirmDialog } from './ConfirmDialog'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useStaff } from '../hooks/useClinicData'
@@ -8,6 +9,7 @@ import { toUserMessage } from '../lib/errorMessages'
 import { appointmentRequestsService } from '../services/appointmentRequests'
 import type { AppointmentRequestPublic, AppointmentRequestStatus } from '../types/api'
 import { Button } from './Button'
+import { ClinicalSelect } from './ClinicalSelect'
 import { ErrorState } from './ErrorState'
 import { LoadingSpinner } from './LoadingSpinner'
 
@@ -47,10 +49,11 @@ function useInvalidateRequests() {
 
 /** Patients follow and answer their requests; scheduling staff decide on them. The
  * backend decides what each role sees and may do. */
-export function AppointmentRequestsPanel() {
+/** `hideWhenEmpty` (the Consultas page): the staff section shows up only when there is something to handle. */
+export function AppointmentRequestsPanel({ hideWhenEmpty = false }: { hideWhenEmpty?: boolean }) {
   const { user } = useSession()
   if (!user) return null
-  return user.role === 'patient' ? <PatientRequests /> : <StaffRequests />
+  return user.role === 'patient' ? <PatientRequests /> : <StaffRequests hideWhenEmpty={hideWhenEmpty} />
 }
 
 function PatientRequests() {
@@ -76,7 +79,7 @@ function PatientRequests() {
 
   if (requests.isSuccess && items.length === 0) return null
   return (
-    <section aria-labelledby="request-heading" className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
+    <section aria-labelledby="request-heading" className="flex flex-col gap-4 rounded-2xl bg-slate-50 p-4 sm:p-6">
       <h2 id="request-heading" className="text-lg font-semibold text-slate-900">Os meus pedidos</h2>
       {requests.isLoading && <LoadingSpinner label="A carregar pedidos…" />}
       {requests.isError && <ErrorState message={toUserMessage(requests.error)} onRetry={() => requests.refetch()} />}
@@ -94,7 +97,7 @@ function PatientRequests() {
                 <RequestStatus status={request.status} />
               </div>
               {request.status === 'proposed' && request.proposed_start && (
-                <div className="flex flex-col gap-3 rounded-md border border-sky-200 bg-sky-50 p-3">
+                <div className="flex flex-col gap-3 rounded-lg border border-sky-200 bg-sky-50 p-3">
                   <p className="text-sm text-sky-950">
                     A clínica propõe: <strong className="first-letter:uppercase">{when(request.proposed_start)}</strong>
                     {request.proposed_staff_name && <> com <strong>{request.proposed_staff_name}</strong></>}.
@@ -132,7 +135,7 @@ function PatientRequests() {
   )
 }
 
-function StaffRequests() {
+function StaffRequests({ hideWhenEmpty }: { hideWhenEmpty: boolean }) {
   const invalidate = useInvalidateRequests()
   const [actionError, setActionError] = useState('')
   const pending = useQuery({
@@ -144,20 +147,26 @@ function StaffRequests() {
     queryFn: ({ signal }) => appointmentRequestsService.list(1, PAGE_SIZE, 'proposed', signal),
   })
   const reject = useMutation({ mutationFn: appointmentRequestsService.reject, onSuccess: invalidate })
+  const [confirmReject, setConfirmReject] = useState<AppointmentRequestPublic | null>(null)
   const onReject = (request: AppointmentRequestPublic) => {
     setActionError('')
+    setConfirmReject(null)
     reject.mutate(request.id, { onError: (error) => setActionError(toUserMessage(error)) })
   }
 
+  const nothing = !pending.isError && !proposed.isError && (pending.data?.items.length ?? 0) === 0 && (proposed.data?.items.length ?? 0) === 0
+  if (hideWhenEmpty && nothing && !actionError) return null
+
   return (
-    <section aria-labelledby="pending-requests-heading" className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
-      <h2 id="pending-requests-heading" className="text-lg font-semibold text-slate-900">
-        Pedidos de consulta pendentes
-        {pending.data && pending.data.total > 0 && <span className="ml-2 text-sm font-normal text-slate-600">({pending.data.total})</span>}
+    <section aria-labelledby="pending-requests-heading" className="flex flex-wrap items-baseline gap-x-3 gap-y-2 [&>ul]:w-full">
+      <h2 id="pending-requests-heading" className="text-xl font-bold tracking-tight text-slate-900">
+        Pedidos pendentes
+        {pending.data && pending.data.total > 0 && <span className="ml-2 font-semibold text-slate-500">{pending.data.total}</span>}
       </h2>
+      {confirmReject && <ConfirmDialog title={confirmReject.status === 'proposed' ? 'Retirar proposta' : 'Recusar pedido'} description={'Confirmar a decisão para '+confirmReject.patient_name+'?'} confirmLabel="Confirmar" onCancel={() => setConfirmReject(null)} onConfirm={() => onReject(confirmReject)} />}
       {pending.isLoading && <LoadingSpinner label="A carregar pedidos…" />}
       {pending.isError && <ErrorState message={toUserMessage(pending.error)} onRetry={() => pending.refetch()} />}
-      {pending.isSuccess && pending.data.items.length === 0 && <p className="text-sm text-slate-600">Não há pedidos pendentes.</p>}
+      {pending.isSuccess && pending.data.items.length === 0 && <p className="text-base text-slate-500">Não há pedidos pendentes.</p>}
       {actionError && <p role="alert" className="text-sm text-red-700">{actionError}</p>}
       {pending.data && pending.data.items.length > 0 && (
         <ul className="divide-y divide-slate-100" aria-label="Pedidos de consulta pendentes">
@@ -166,7 +175,7 @@ function StaffRequests() {
               key={request.id}
               request={request}
               onDone={invalidate}
-              onReject={() => onReject(request)}
+              onReject={() => setConfirmReject(request)}
               rejecting={reject.isPending && reject.variables === request.id}
             />
           ))}
@@ -188,7 +197,7 @@ function StaffRequests() {
                 <Button
                   variant="secondary"
                   isLoading={reject.isPending && reject.variables === request.id}
-                  onClick={() => onReject(request)}
+                  onClick={() => setConfirmReject(request)}
                   aria-label={`Retirar proposta a ${request.patient_name}`}
                 >
                   Retirar proposta
@@ -251,7 +260,7 @@ function PendingRequest({
         <form
           noValidate
           aria-label={open === 'accept' ? `Marcar consulta para ${request.patient_name}` : `Propor horário a ${request.patient_name}`}
-          className="grid gap-3 rounded-md bg-slate-50 p-3 sm:grid-cols-4 sm:items-end"
+          className="grid gap-3 rounded-lg bg-slate-50 p-3 sm:grid-cols-4 sm:items-end"
           onSubmit={(event) => {
             event.preventDefault()
             setError('')
@@ -262,20 +271,15 @@ function PendingRequest({
             decide.mutate(open, { onError: (err) => setError(toUserMessage(err)) })
           }}
         >
-          <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
-            Profissional
-            <select value={staffId} onChange={(e) => setStaffId(e.target.value)} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
-              <option value="">Escolha</option>
-              {professionals.map((member) => <option key={member.id} value={member.id}>{member.full_name}</option>)}
-            </select>
-          </label>
+          <ClinicalSelect label="Profissional" value={staffId} onValueChange={setStaffId} placeholder="Escolha"
+            options={[{ value: '', label: 'Escolha' }, ...professionals.map((member) => ({ value: member.id, label: member.full_name }))]} />
           <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
             Data e hora
-            <input type="datetime-local" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} className="rounded-md border border-slate-300 px-3 py-2 text-sm" />
+            <input type="datetime-local" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
           </label>
           <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
             Duração (min)
-            <input type="number" min={5} max={480} value={duration} placeholder={request.appointment_type ? 'Do tipo' : '30'} onChange={(e) => setDuration(e.target.value)} className="rounded-md border border-slate-300 px-3 py-2 text-sm" />
+            <input type="number" min={5} max={480} value={duration} placeholder={request.appointment_type ? 'Do tipo' : '30'} onChange={(e) => setDuration(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
           </label>
           <Button type="submit" isLoading={decide.isPending}>{open === 'accept' ? 'Marcar consulta' : 'Enviar proposta'}</Button>
           {error && <p role="alert" className="text-sm text-red-700 sm:col-span-4">{error}</p>}

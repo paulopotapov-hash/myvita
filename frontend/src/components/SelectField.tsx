@@ -1,37 +1,52 @@
-import { useId } from 'react'
-import type { SelectHTMLAttributes } from 'react'
+import { Children, isValidElement } from 'react'
+import type { ChangeEvent, ReactElement, ReactNode } from 'react'
+import { ClinicalSelect, type ClinicalOption } from './ClinicalSelect'
 
-interface Props extends SelectHTMLAttributes<HTMLSelectElement> {
+interface Props {
   label: string
+  value: string | number
+  onChange: (event: ChangeEvent<HTMLSelectElement>) => void
+  children: ReactNode
   error?: string
+  id?: string
+  className?: string
+  required?: boolean
+  disabled?: boolean
+  'aria-label'?: string
 }
 
-export function SelectField({ label, error, id, className = '', children, ...rest }: Props) {
-  const generatedId = useId()
-  const fieldId = id ?? generatedId
-  const errorId = `${fieldId}-error`
+type OptionElement = ReactElement<{ value?: string | number; disabled?: boolean; children?: ReactNode }>
 
+function text(node: ReactNode): string {
+  return Children.toArray(node).map((child) => (typeof child === 'string' || typeof child === 'number' ? String(child) : isValidElement<{ children?: ReactNode }>(child) ? text(child.props.children) : '')).join('')
+}
+
+/**
+ * Form select field. Same API as before (`<option>` children, `onChange` event), rendered
+ * with the clinical listbox (ClinicalSelect) instead of the native, platform-grey menu.
+ * Callers keep reading `event.target.value`, so their validation and state stay unchanged.
+ */
+export function SelectField({ label, value, onChange, children, error, id, className = '', required, disabled, 'aria-label': ariaLabel }: Props) {
+  const options: ClinicalOption[] = Children.toArray(children)
+    .filter((child): child is OptionElement => isValidElement(child))
+    .map((child) => ({
+      value: String(child.props.value ?? text(child.props.children)),
+      label: text(child.props.children),
+      disabled: Boolean(child.props.disabled),
+    }))
+  // Empty-valued options ("Nenhum", "Escolher…") stay selectable, exactly as in a native select.
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={fieldId} className="text-sm font-medium text-slate-700">
-        {label}
-      </label>
-      <select
-        id={fieldId}
-        aria-invalid={Boolean(error)}
-        aria-describedby={error ? errorId : undefined}
-        className={`rounded-md border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-teal-600 ${
-          error ? 'border-red-400' : 'border-slate-300'
-        } ${className}`}
-        {...rest}
-      >
-        {children}
-      </select>
-      {error && (
-        <p id={errorId} role="alert" className="text-sm text-red-600">
-          {error}
-        </p>
-      )}
-    </div>
+    <ClinicalSelect
+      id={id}
+      label={label}
+      ariaLabel={ariaLabel}
+      value={String(value)}
+      options={options}
+      onValueChange={(next) => onChange({ target: { value: next }, currentTarget: { value: next } } as unknown as ChangeEvent<HTMLSelectElement>)}
+      error={error}
+      required={required}
+      disabled={disabled}
+      className={className}
+    />
   )
 }

@@ -54,7 +54,14 @@ def register_patient(db: Session, payload: PatientRegisterRequest) -> tuple[Pati
 
 
 def list_patients_for_clinic(
-    db: Session, clinic_id: str, user: User, *, offset: int = 0, limit: int = 50, search: str | None = None
+    db: Session,
+    clinic_id: str,
+    user: User,
+    *,
+    offset: int = 0,
+    limit: int = 50,
+    search: str | None = None,
+    descending: bool = False,
 ) -> tuple[list[Patient], int]:
     """
     Staff/clinic_admin only (enforced in the router) — the patient directory
@@ -93,7 +100,9 @@ def list_patients_for_clinic(
         escaped = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         query = query.filter(User.full_name.ilike(f"%{escaped}%", escape="\\"))
     total = query.count()
-    patients = query.order_by(User.full_name, Patient.id).offset(offset).limit(limit).all()
+    # Server-side order, so it holds across pages (a client sort would only reorder one page).
+    order = (User.full_name.desc(), Patient.id.desc()) if descending else (User.full_name, Patient.id)
+    patients = query.order_by(*order).offset(offset).limit(limit).all()
     return patients, total
 
 

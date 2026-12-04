@@ -23,6 +23,9 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 export const SESSION_EXPIRED_EVENT = 'myvita:session-expired'
 /** The session is valid but the account has a pending obligation (forced
  * password change, MFA enrolment) — backend/app/core/security.py. */
+/** A locked session answers 423 with this header until POST /auth/unlock (the session is not revoked). */
+export const SESSION_LOCKED_HEADER = 'X-Session-Locked'
+export const SESSION_LOCKED_EVENT = 'myvita:session-locked'
 export const ACCOUNT_ACTION_HEADER = 'X-Account-Action-Required'
 export const ACCOUNT_ACTION_REQUIRED_EVENT = 'myvita:account-action-required'
 
@@ -171,6 +174,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
         : null
     if (response.status === 401 && path !== '/api/v1/auth/me' && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT, { detail: { path } }))
+    }
+    if (response.status === 423 && response.headers.get(SESSION_LOCKED_HEADER) && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(SESSION_LOCKED_EVENT))
     }
     const accountAction = response.headers.get(ACCOUNT_ACTION_HEADER)
     if (response.status === 403 && accountAction && typeof window !== 'undefined') {

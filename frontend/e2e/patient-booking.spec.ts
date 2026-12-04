@@ -21,7 +21,7 @@ test.describe('patient booking', () => {
 
   test('books a free slot in five steps and sees it confirmed', async ({ page }) => {
     await page.goto('/patient')
-    await page.getByRole('navigation', { name: 'Atalhos' }).getByRole('link', { name: 'Marcar consulta' }).click()
+    await page.getByRole('link', { name: 'Marcar consulta', exact: true }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Marcar consulta' })).toBeVisible()
     await expect(page.getByText('Passo 1 de 5')).toBeVisible()
     await expectNoViolations(page, 'booking step 1')

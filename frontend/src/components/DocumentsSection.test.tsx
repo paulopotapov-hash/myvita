@@ -31,8 +31,17 @@ const doc: DocumentPublic = {
 
 /** The section reads the `?document=` deep link, so it renders inside a router. */
 function renderSection(ui: ReactElement, url = '/patient/documentos') {
-  return render(<MemoryRouter initialEntries={[url]}>{ui}</MemoryRouter>)
+  const result = render(<MemoryRouter initialEntries={[url]}>{ui}</MemoryRouter>)
+  openCreateForm('Novo documento')
+  return result
 }
+
+/** The create form now opens in a side sheet from the section header: open it when offered. */
+function openCreateForm(name: string) {
+  const button = screen.queryByRole('button', { name })
+  if (button) fireEvent.click(button)
+}
+
 
 function pdf(name = 'exame.pdf', size = 1024) {
   return new File([new Uint8Array(size)], name, { type: 'application/pdf' })
@@ -150,8 +159,7 @@ describe('DocumentsSection', () => {
       expect.objectContaining({ onSuccess: expect.any(Function) }),
     )
     expect(screen.getByRole('status')).toHaveTextContent('“Exame de sangue” carregado com sucesso')
-    expect(screen.getByLabelText('Título do documento')).toHaveValue('')
-    expect(screen.getByRole('button', { name: 'Carregar documento' })).toBeDisabled()
+    expect(screen.queryByLabelText('Título do documento')).not.toBeInTheDocument()  // the side sheet closes after saving
   })
 
   it('surfaces the backend detail on upload failure', async () => {

@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button } from './Button'
+import { FormDrawer, SectionHeader } from './FormDrawer'
+import { Icon } from './Icon'
+import { ResultReportSheet } from './ResultReportSheet'
+import { RowMenu } from './RowMenu'
 import { ConfirmDialog } from './ConfirmDialog'
 import { EmptyState } from './EmptyState'
 import { ErrorState } from './ErrorState'
@@ -18,6 +22,7 @@ import {
   useUpdateClinicalResult,
 } from '../hooks/useClinicalResults'
 import { useMarkResultOpened } from '../hooks/useResultNotifications'
+import { documentImageUrl } from '../services/documents'
 import { ApiError } from '../lib/apiClient'
 import { toUserMessage } from '../lib/errorMessages'
 import { formatDate, formatDateTime } from '../lib/formatDate'
@@ -102,17 +107,28 @@ export function ClinicalResultsSection({ patientId, canManage, patientArea = fal
   const linkedResult = useClinicalResult(linkedId && results.data && !linkedOnPage ? linkedId : null)
   const linkedRow = useRef<HTMLLIElement>(null)
   const [formMode, setFormMode] = useState<FormMode | null>(null)
+  const [newOpen, setNewOpen] = useState(false)
   const [releasing, setReleasing] = useState<ClinicalResultStaffView | null>(null)
   const [actionMessage, setActionMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
   const release = useReleaseClinicalResult(patientId)
   // Patient area: opening a result clears its "new result" notification (results "por abrir").
   const markResultOpened = useMarkResultOpened(patientArea)
+  // The patient sees one row per report (a blood test of several analyses is one report).
+  const reports = patientArea && results.data ? groupIntoReports(results.data.items) : []
+  // undefined: nothing chosen yet, so the deep-linked result's report is open.
+  const [openReport, setOpenReport] = useState<string | null | undefined>(undefined)
+  const isReportOpen = (report: ReportGroup) =>
+    openReport === undefined ? report.results.some((item) => item.id === linkedId) : openReport === report.key
   // Only a result actually shown counts as opened (never a stale or inaccessible deep link).
   const openOnPage = openId && results.data?.items.some((item) => item.id === openId) ? openId : null
-  const openedResultId = openOnPage ?? (linkedId && linkedResult.data ? linkedId : null)
+  const openedIds = patientArea
+    ? reports.filter(isReportOpen).flatMap((report) => report.results.map((item) => item.id))
+    : openOnPage ? [openOnPage] : []
+  if (linkedId && !linkedOnPage && linkedResult.data) openedIds.push(linkedId)
+  const openedKey = openedIds.join(',')
   useEffect(() => {
-    if (patientArea && openedResultId) markResultOpened(openedResultId)
-  }, [patientArea, openedResultId, markResultOpened])
+    if (patientArea && openedKey) for (const id of openedKey.split(',')) markResultOpened(id)
+  }, [patientArea, openedKey, markResultOpened])
 
   useEffect(() => {
     if (!linkedOnPage || !linkedRow.current) return
@@ -139,26 +155,34 @@ export function ClinicalResultsSection({ patientId, canManage, patientArea = fal
   }
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-6" aria-labelledby="results-heading">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 id="results-heading" className="text-lg font-medium">Resultados</h2>
-          <p className="text-sm text-slate-500">
-            {canManage
-              ? 'Os rascunhos só ficam visíveis para o paciente depois de disponibilizados.'
-              : 'Resultados disponibilizados pela tua equipa clínica.'}
-          </p>
-        </div>
-        {results.data && <p className="text-sm text-slate-500">{total} {total === 1 ? 'resultado' : 'resultados'}</p>}
-      </div>
+    <section className="flex flex-col" aria-labelledby="results-heading">
+      {patientArea ? (
+        <h2 id="results-heading" className="sr-only">Resultados</h2>
+      ) : (
+      <SectionHeader id="results-heading" title="Resultados" action={canManage && (
+        <Button onClick={() => { setFormMode(null); setActionMessage(null); setNewOpen(true) }}>Novo resultado</Button>
+      )}>
+        <p className="text-sm text-slate-500">
+          {canManage
+            ? 'Os rascunhos só ficam visíveis para o paciente depois de disponibilizados.'
+            : 'Resultados disponibilizados pela tua equipa clínica.'}
+          {results.data && ` · ${total} ${total === 1 ? 'resultado' : 'resultados'}`}
+        </p>
+      </SectionHeader>
+      )}
 
-      {canManage && (
-        <ResultForm
-          key={formMode ? `${formMode.kind}-${formMode.kind === 'edit' ? formMode.result.id : formMode.original.id}` : 'new'}
-          patientId={patientId}
-          mode={formMode}
-          onDone={(text) => { setFormMode(null); setActionMessage(text ? { tone: 'ok', text } : null) }}
-        />
+      {canManage && (newOpen || formMode !== null) && (
+        <FormDrawer
+          title={formMode?.kind === 'edit' ? 'Editar resultado' : formMode ? 'Registar correção' : 'Novo resultado'}
+          onClose={() => { setFormMode(null); setNewOpen(false) }}
+        >
+          <ResultForm
+            key={formMode ? `${formMode.kind}-${formMode.kind === 'edit' ? formMode.result.id : formMode.original.id}` : 'new'}
+            patientId={patientId}
+            mode={formMode}
+            onDone={(text) => { setFormMode(null); setNewOpen(false); setActionMessage(text ? { tone: 'ok', text } : null) }}
+          />
+        </FormDrawer>
       )}
 
       {actionMessage && (
@@ -186,7 +210,32 @@ export function ClinicalResultsSection({ patientId, canManage, patientArea = fal
         />
       )}
 
-      {results.data && results.data.items.length > 0 && (
+      {patientArea && reports.length > 0 && (
+        <ul className="divide-y divide-slate-100" aria-label="Lista de resultados">
+          {reports.map((report) => {
+            const linked = report.results.some((item) => item.id === linkedId)
+            const open = isReportOpen(report)
+            return (
+              <li
+                key={report.key}
+                ref={linked ? linkedRow : undefined}
+                tabIndex={linked ? -1 : undefined}
+                aria-current={linked ? 'true' : undefined}
+                className={`py-1 outline-none ${linked ? '-mx-3 rounded-lg bg-teal-50 px-3 ring-2 ring-teal-600' : ''}`}
+              >
+                <ReportRow report={report} open={open} onToggle={() => setOpenReport(open ? null : report.key)} />
+                {open && (
+                  <div id={`report-${report.key}`} className="pb-4">
+                    <ReportDetail report={report} highlight={linked ? linkedId : null} />
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      {!patientArea && results.data && results.data.items.length > 0 && (
         <ul className="divide-y divide-slate-100" aria-label="Lista de resultados">
           {results.data.items.map((result) => {
             const linked = result.id === linkedId
@@ -199,9 +248,9 @@ export function ClinicalResultsSection({ patientId, canManage, patientArea = fal
                 aria-current={linked ? 'true' : undefined}
                 className={`py-4 outline-none ${linked ? '-mx-3 rounded-lg bg-teal-50 px-3 ring-2 ring-teal-600' : ''}`}
               >
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="flex items-start justify-between gap-3">
                   <ResultSummary result={result} />
-                  <div className="flex flex-wrap gap-2">
+                  <RowMenu label={`Ações: ${result.title}`}>
                     <Button variant="secondary" aria-expanded={open} aria-controls={`result-detail-${result.id}`} onClick={() => setOpenId(open ? null : result.id)}>
                       {open ? 'Fechar' : 'Ver detalhe'}
                     </Button>
@@ -215,7 +264,7 @@ export function ClinicalResultsSection({ patientId, canManage, patientArea = fal
                     {canManage && result.view === 'staff' && result.status === 'released' && !result.corrected_by_result_id && (
                       <Button variant="secondary" onClick={() => { setActionMessage(null); setFormMode({ kind: 'correct', original: result }) }}>Registar correção</Button>
                     )}
-                  </div>
+                  </RowMenu>
                 </div>
                 {open && <div id={`result-detail-${result.id}`}><ResultDetail result={result} patientArea={patientArea} /></div>}
               </li>
@@ -248,6 +297,86 @@ export function ClinicalResultsSection({ patientId, canManage, patientArea = fal
   )
 }
 
+interface ReportGroup {
+  key: string
+  results: ClinicalResultPublic[]
+}
+
+/**
+ * The results issued together (same category, clinical date and professional), as the
+ * backend groups them into one report. A result replaced by a correction stays on its own.
+ */
+function groupIntoReports(items: ClinicalResultPublic[]): ReportGroup[] {
+  const groups = new Map<string, ReportGroup>()
+  for (const result of items) {
+    const replaced = result.view === 'staff' ? result.superseded : Boolean(result.superseded_by_result_id)
+    const key = replaced ? result.id : `${result.category}|${result.result_date}|${result.author_name}`
+    const group = groups.get(key) ?? { key, results: [] }
+    group.results.push(result)
+    groups.set(key, group)
+  }
+  return [...groups.values()]
+}
+
+const REPORT_NAMES: Record<ClinicalResultCategory, [string, string]> = {
+  laboratory: ['Análises clínicas', 'análises'],
+  imaging: ['Exames de imagem', 'exames'],
+  pathology: ['Anatomia patológica', 'exames'],
+  other: ['Exames', 'exames'],
+}
+
+/** One report: what, when and, for a single analysis, its value. The whole row opens it. */
+function ReportRow({ report, open, onToggle }: { report: ReportGroup; open: boolean; onToggle: () => void }) {
+  const first = report.results[0]
+  const many = report.results.length > 1
+  const [name, unit] = REPORT_NAMES[first.category]
+  const measurement = !many && first.value ? [first.value, first.unit].filter(Boolean).join(' ') : null
+  const replaced = first.view === 'staff' ? first.superseded : Boolean(first.superseded_by_result_id)
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-controls={`report-${report.key}`}
+      onClick={onToggle}
+      className="flex w-full items-center justify-between gap-3 rounded-lg py-3 text-left hover:bg-slate-50"
+    >
+      <span className="min-w-0">
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="font-medium text-slate-900">{many ? name : first.title}</span>
+          {!many && first.corrects_result_id && <span className="rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800">Correção</span>}
+          {replaced && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">Corrigido</span>}
+        </span>
+        <span className="block truncate text-sm text-slate-600">
+          {formatDate(first.result_date)}
+          {/* Open, the sheet lists the analyses: the names are not repeated above it. */}
+          {many
+            ? ` · ${report.results.length} ${unit}${open ? '' : `: ${report.results.map((item) => item.title).join(', ')}`}`
+            : ` · ${RESULT_CATEGORY_LABELS[first.category]}`}
+          {measurement && ` · ${measurement}`}
+        </span>
+      </span>
+      <Icon name="chevronDown" className={`h-5 w-5 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+    </button>
+  )
+}
+
+/** The report sheet; correction notes and non-image originals, when there are any, above and below it. */
+function ReportDetail({ report, highlight }: { report: ReportGroup; highlight: string | null }) {
+  const documents = [...new Set(report.results.filter((item) => item.document_id && !item.document_is_image).map((item) => item.document_id as string))]
+  return (
+    <div className="flex flex-col gap-3">
+      {report.results.map((result) => <ResultFields key={result.id} result={result} patientArea notesOnly />)}
+      <ResultReportSheet resultId={highlight ?? report.results[0].id} highlight={highlight} />
+      {documents.map((id) => (
+        <p key={id} className="text-sm text-slate-700">
+          Documento original anexado.{' '}
+          <Link to={`/patient/documentos?document=${encodeURIComponent(id)}`} className="font-medium text-teal-700 hover:underline">Abrir documento</Link>
+        </p>
+      ))}
+    </div>
+  )
+}
+
 function ResultSummary({ result }: { result: ClinicalResultPublic }) {
   const measurement = result.value ? [result.value, result.unit].filter(Boolean).join(' ') : null
   return (
@@ -273,13 +402,38 @@ function ResultSummary({ result }: { result: ClinicalResultPublic }) {
   )
 }
 
+/**
+ * A released result opens as the report the clinic issued (a sheet like the lab's, with
+ * its PDF); correction notes stay above it. A draft keeps the professional's field list.
+ */
 function ResultDetail({ result, patientArea }: { result: ClinicalResultPublic; patientArea: boolean }) {
+  const released = result.view === 'patient' || result.status === 'released'
+  if (!released) return <ResultFields result={result} patientArea={patientArea} />
+  return (
+    <div className="mt-3 flex flex-col gap-3">
+      <ResultFields result={result} patientArea={patientArea} notesOnly />
+      <ResultReportSheet resultId={result.id} highlight={result.id} />
+      {result.document_id && !result.document_is_image && (
+        <p className="text-sm text-slate-700">
+          Documento original anexado.{' '}
+          {patientArea
+            ? <Link to={`/patient/documentos?document=${encodeURIComponent(result.document_id)}`} className="font-medium text-teal-700 hover:underline">Abrir documento</Link>
+            : 'Disponível no separador Documentos.'}
+        </p>
+      )}
+    </div>
+  )
+}
+
+function ResultFields({ result, patientArea, notesOnly = false }: { result: ClinicalResultPublic; patientArea: boolean; notesOnly?: boolean }) {
   const supersededBy = result.view === 'staff' ? (result.superseded ? result.corrected_by_result_id : null) : result.superseded_by_result_id
   const resultLink = (id: string) => (patientArea ? `/patient/resultados?result=${encodeURIComponent(id)}` : `?result=${encodeURIComponent(id)}`)
+  const hasNotes = Boolean(supersededBy || result.corrects_result_id || (result.view === 'staff' && result.correction_reason))
+  if (notesOnly && !hasNotes) return null
   return (
-    <dl className="mt-3 grid gap-3 rounded-lg bg-slate-50 p-4 text-sm sm:grid-cols-2">
+    <dl className={notesOnly ? 'grid gap-3 rounded-lg bg-sky-50 p-3 text-sm sm:grid-cols-2' : 'mt-3 grid gap-3 border-l-2 border-slate-200 pl-4 text-sm sm:grid-cols-2'}>
       {supersededBy && (
-        <div className="sm:col-span-2">
+        <div className="">
           <dt className="text-slate-500">Estado</dt>
           <dd className="text-slate-900">
             Este resultado foi corrigido. <Link to={resultLink(supersededBy)} className="font-medium text-teal-700 hover:underline">Ver a versão corrigida</Link>
@@ -287,7 +441,7 @@ function ResultDetail({ result, patientArea }: { result: ClinicalResultPublic; p
         </div>
       )}
       {result.corrects_result_id && (
-        <div className="sm:col-span-2">
+        <div className="">
           <dt className="text-slate-500">Correção</dt>
           <dd className="text-slate-900">
             Corrige um resultado anterior. <Link to={resultLink(result.corrects_result_id)} className="font-medium text-teal-700 hover:underline">Ver o resultado original</Link>
@@ -295,19 +449,19 @@ function ResultDetail({ result, patientArea }: { result: ClinicalResultPublic; p
         </div>
       )}
       {result.view === 'staff' && result.correction_reason && (
-        <div className="sm:col-span-2">
+        <div className="">
           <dt className="text-slate-500">Motivo da correção (interno)</dt>
           <dd className="whitespace-pre-wrap text-slate-900">{result.correction_reason}</dd>
         </div>
       )}
-      {result.summary && (
-        <div className="sm:col-span-2">
+      {!notesOnly && result.summary && (
+        <div className="">
           <dt className="text-slate-500">Resumo clínico</dt>
           <dd className="whitespace-pre-wrap text-slate-900">{result.summary}</dd>
         </div>
       )}
-      <div><dt className="text-slate-500">Responsável</dt><dd className="text-slate-900">{result.author_name}</dd></div>
-      {result.released_at && (
+      {!notesOnly && <div><dt className="text-slate-500">Responsável</dt><dd className="text-slate-900">{result.author_name}</dd></div>}
+      {!notesOnly && result.released_at && (
         <div>
           <dt className="text-slate-500">Disponibilizado em</dt>
           <dd className="text-slate-900">
@@ -316,10 +470,17 @@ function ResultDetail({ result, patientArea }: { result: ClinicalResultPublic; p
           </dd>
         </div>
       )}
-      {result.document_id && (
-        <div className="sm:col-span-2">
+      {!notesOnly && result.document_id && (
+        <div className="">
           <dt className="text-slate-500">Documento associado</dt>
-          <dd>
+          <dd className="flex flex-col gap-2">
+            {result.document_is_image && (
+              <img
+                src={documentImageUrl(result.document_id)}
+                alt={`Imagem do exame: ${result.title}`}
+                className="max-h-96 w-full max-w-md rounded-xl bg-slate-900 object-contain"
+              />
+            )}
             {patientArea
               ? <Link to={`/patient/documentos?document=${encodeURIComponent(result.document_id)}`} className="font-medium text-teal-700 hover:underline">Abrir documento</Link>
               : <span className="text-slate-900">Disponível no separador Documentos.</span>}
@@ -405,9 +566,9 @@ function ResultForm({ patientId, mode, onDone }: { patientId: string; mode: Form
   const submitLabel = editing ? 'Guardar rascunho' : correcting ? 'Registar correção' : 'Registar resultado'
 
   return (
-    <form className="mb-6 grid gap-4 border-b border-slate-100 pb-6 sm:grid-cols-2" onSubmit={submit} noValidate aria-label={formLabel}>
+    <form className="grid gap-4" onSubmit={submit} noValidate aria-label={formLabel}>
       {correcting && (
-        <p role="note" className="rounded-md bg-sky-50 p-3 text-sm text-sky-900 sm:col-span-2">
+        <p role="note" className="rounded-lg bg-sky-50 p-3 text-sm text-sky-900 ">
           A correção é registada como um novo resultado ligado a «{correcting.title}». O resultado original não é alterado e continua visível para o paciente, marcado como corrigido.
         </p>
       )}
@@ -419,11 +580,11 @@ function ResultForm({ patientId, mode, onDone }: { patientId: string; mode: Form
       <TextField label="Unidade" maxLength={RESULT_UNIT_MAX_LENGTH} value={form.unit} error={errors.unit} onChange={(event) => setField('unit', event.target.value)} />
       <TextField label="Intervalo de referência" maxLength={RESULT_REFERENCE_MAX_LENGTH} value={form.reference_range} onChange={(event) => setField('reference_range', event.target.value)} />
       <TextField label="Data do resultado" required type="date" max={todayIso()} value={form.result_date} error={errors.result_date} onChange={(event) => setField('result_date', event.target.value)} />
-      <div className="sm:col-span-2">
+      <div className="">
         <TextAreaField label="Resumo clínico" maxLength={RESULT_SUMMARY_MAX_LENGTH} value={form.summary} onChange={(event) => setField('summary', event.target.value)} />
       </div>
       {isCorrection && (
-        <div className="sm:col-span-2">
+        <div className="">
           <TextAreaField label="Motivo da correção" required maxLength={CORRECTION_REASON_MAX_LENGTH} value={form.correction_reason} error={errors.correction_reason} onChange={(event) => setField('correction_reason', event.target.value)} />
           <p className="mt-1 text-xs text-slate-500">Fica no histórico da equipa clínica; não é mostrado ao paciente.</p>
         </div>
@@ -438,7 +599,7 @@ function ResultForm({ patientId, mode, onDone }: { patientId: string; mode: Form
           Disponibilizar já ao paciente
         </label>
       )}
-      <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+      <div className="flex flex-wrap items-center gap-3 ">
         <Button type="submit" isLoading={saving}>{submitLabel}</Button>
         {mode && <Button variant="secondary" disabled={saving} onClick={() => onDone('')}>{correcting ? 'Cancelar correção' : 'Cancelar edição'}</Button>}
         {message && <p role="alert" className="text-sm text-red-700">{message}</p>}

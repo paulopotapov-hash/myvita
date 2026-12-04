@@ -128,7 +128,9 @@ describe('Os meus consentimentos', () => {
     )
 
     await user.click(screen.getByRole('button', { name: 'Revogar' }))
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('histórico'))
+    expect(screen.getByRole('alertdialog', { name: 'Revogar consentimento?' })).toHaveTextContent('histórico')
+    expect(h.revokeMutate).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Confirmar revogação' }))
     expect(h.revokeMutate).toHaveBeenCalledWith('consent-1', expect.objectContaining({ onSuccess: expect.any(Function) }))
   })
 
@@ -159,7 +161,7 @@ describe('A minha medicação', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'A minha medicação' })).toBeInTheDocument()
 
     const prescribed = screen.getByText(/Paracetamol/).closest('li') as HTMLElement
-    expect(prescribed).toHaveTextContent('Confirmado pelo profissional')
+    expect(prescribed).not.toHaveTextContent('Declarado pelo paciente')
     expect(within(prescribed).queryByRole('button')).not.toBeInTheDocument()
     const declared = screen.getByText(/Ibuprofeno/).closest('li') as HTMLElement
     expect(declared).toHaveTextContent('Declarado pelo paciente')
@@ -167,6 +169,7 @@ describe('A minha medicação', () => {
     expect(within(declared).getByRole('button', { name: 'Apagar' })).toBeInTheDocument()
 
     // The dose is optional in a declaration; professional-only controls never appear.
+    await user.click(screen.getByRole('button', { name: 'Nova declaração' }))
     await user.type(screen.getByLabelText('Medicamento'), 'Vitamina D')
     await user.click(screen.getByRole('button', { name: 'Declarar medicação' }))
     // Dose and start date are optional in a declaration.
@@ -227,7 +230,7 @@ describe('Resumo de saúde', () => {
     expect(conditions).toHaveTextContent('Declarado pelo paciente')
     expect(within(conditions).getByRole('button', { name: 'Editar' })).toBeInTheDocument()
     const allergies = screen.getByRole('region', { name: 'Alergias' })
-    expect(within(allergies).getByText('Confirmado pelo profissional')).toBeInTheDocument()
+    expect(within(allergies).queryByText('Declarado pelo paciente')).not.toBeInTheDocument()
     expect(within(allergies).queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Confirmar' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Ocultar ao paciente' })).not.toBeInTheDocument()

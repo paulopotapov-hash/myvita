@@ -13,9 +13,12 @@ import { PatientProfilePage } from './pages/patient/PatientProfilePage'
 import { AppointmentsPage } from './pages/staff/AppointmentsPage'
 import { PatientsPage } from './pages/staff/PatientsPage'
 import { PatientDetailPage } from './pages/staff/PatientDetailPage'
+import { PatientChartRoute } from './pages/hyperspace/ChartWorkspace'
+import { EncounterWorkspace } from './pages/hyperspace/EncounterWorkspace'
 import { NotificationsPage } from './pages/NotificationsPage'
 import { StaffManagementPage } from './pages/admin/StaffManagementPage'
 import { AccountsPage } from './pages/admin/AccountsPage'
+import { AuditPage } from './pages/admin/AuditPage'
 import { AccountSecurityPage } from './pages/AccountSecurityPage'
 import { AccountProfilePage } from './pages/AccountProfilePage'
 import { PatientDashboard } from './pages/patient/PatientDashboard'
@@ -79,15 +82,33 @@ export default function App() {
           path="pacientes/:id"
           element={
             <RoleRoute allow={['staff', 'clinic_admin']}>
+              <PatientChartRoute />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="pacientes/:id/completa"
+          element={
+            <RoleRoute allow={['staff', 'clinic_admin']}>
               <PatientDetailPage />
             </RoleRoute>
           }
         />
+        <Route path="pacientes/:id/nota" element={<EncounterWorkspace />} />
+        <Route path="pacientes/:id/consulta/:appointmentId" element={<EncounterWorkspace />} />
         <Route
           path="equipa"
           element={
             <RoleRoute allow={['clinic_admin']}>
               <StaffManagementPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="auditoria"
+          element={
+            <RoleRoute allow={['clinic_admin']}>
+              <AuditPage />
             </RoleRoute>
           }
         />

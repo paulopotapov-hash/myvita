@@ -3,6 +3,7 @@ import { emailDeliveryNotice } from '../../lib/emailDelivery'
 import type { EmailDelivery } from '../../types/api'
 import { useState } from 'react'
 import { Button } from '../../components/Button'
+import { RowMenu } from '../../components/RowMenu'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
 import { FormMessage } from '../../components/FormMessage'
@@ -66,7 +67,7 @@ export function AccountsPage() {
 
   return (
     <div className="max-w-5xl">
-      <h1 className="mb-2 text-2xl font-semibold text-slate-900">Contas</h1>
+      <h1 className="mb-2 text-3xl font-bold tracking-tight text-slate-900">Contas</h1>
       <p className="mb-6 text-sm text-slate-500">
         Recuperação de acesso da equipa e dos pacientes desta clínica. A recuperação de outro administrador é feita
         pelo operador da plataforma.
@@ -90,14 +91,14 @@ export function AccountsPage() {
       {items.length === 0 ? (
         <EmptyState title="Sem contas" description="Ainda não existem contas nesta clínica." />
       ) : (
-        <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
+        <ul className="divide-y divide-slate-200/70 border-y border-slate-200/70">
           {items.map((account) => {
             const isSelf = account.id === user?.id
             const isOtherAdmin = account.role === 'clinic_admin' && !isSelf
             return (
-              <li key={account.id} className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between">
+              <li key={account.id} className="flex items-center justify-between gap-3 py-4">
                 <div className="min-w-0">
-                  <p className="font-medium text-slate-900">{account.full_name}{isSelf && ' (tu)'}</p>
+                  <p className="text-base font-semibold text-slate-900">{account.full_name}{isSelf && ' (tu)'}</p>
                   <p className="text-sm text-slate-500">
                     {ROLE_LABELS[account.role]}
                     {account.email && ` · ${account.email}`}
@@ -107,7 +108,7 @@ export function AccountsPage() {
                   </p>
                 </div>
                 {!isSelf && (
-                  <div className="flex flex-wrap gap-2">
+                  <RowMenu label={`Ações: ${account.full_name}`}>
                     {account.is_active && !isOtherAdmin && (
                       <>
                         <Button variant="secondary" onClick={() => run('reset-link', account)} disabled={action.isPending}>Ligação de redefinição</Button>
@@ -120,11 +121,11 @@ export function AccountsPage() {
                       </>
                     )}
                     {account.is_active ? (
-                      <Button variant="secondary" onClick={() => run('deactivate', account)} disabled={action.isPending}>Desativar</Button>
+                      <Button data-danger variant="secondary" onClick={() => run('deactivate', account)} disabled={action.isPending}>Desativar</Button>
                     ) : (
                       <Button variant="secondary" onClick={() => run('reactivate', account)} disabled={action.isPending}>Reativar</Button>
                     )}
-                  </div>
+                  </RowMenu>
                 )}
               </li>
             )

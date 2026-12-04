@@ -8,6 +8,14 @@ export const DOCUMENT_MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 /** Mirrors backend DOCUMENT_TITLE_MAX_LENGTH. */
 export const DOCUMENT_TITLE_MAX_LENGTH = 200
 
+/**
+ * A document's file as an <img> source, for pictures only (an X-ray linked to a result).
+ * Same-origin and cookie-authenticated; the server checks access and audits every load.
+ */
+export function documentImageUrl(documentId: string): string {
+  return `/api/v1/documents/${encodeURIComponent(documentId)}/download`
+}
+
 /** Documents are append-only: there is deliberately no delete call. */
 export const documentsService = {
   listForPatient: (patientId: string, page: number, pageSize: number, signal?: AbortSignal) =>

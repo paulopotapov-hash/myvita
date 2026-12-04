@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { precisionOf, type DatePrecision } from '../../lib/partialDate'
+import { ClinicalSelect } from '../ClinicalSelect'
 
 interface Props {
   label: string
@@ -31,15 +32,15 @@ export function PartialDateField({ label, value, onChange, error }: Props) {
     <fieldset className="flex flex-col gap-1" aria-describedby={error ? errorId : undefined}>
       <legend className="text-sm font-medium text-slate-700">{label} (opcional)</legend>
       <div className="flex flex-wrap gap-2">
-        <label className="sr-only" htmlFor={`${id}-precision`}>{label}: precisão</label>
-        <select
+        <ClinicalSelect
           id={`${id}-precision`}
+          label={`${label}: precisão`}
+          hideLabel
+          className="w-36"
           value={precision}
-          onChange={(event) => changePrecision(event.target.value as DatePrecision)}
-          className="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-teal-600"
-        >
-          {(Object.keys(PRECISION_LABELS) as DatePrecision[]).map((key) => <option key={key} value={key}>{PRECISION_LABELS[key]}</option>)}
-        </select>
+          onValueChange={(value) => changePrecision(value as DatePrecision)}
+          options={(Object.keys(PRECISION_LABELS) as DatePrecision[]).map((key) => ({ value: key, label: PRECISION_LABELS[key] }))}
+        />
         <label className="sr-only" htmlFor={`${id}-value`}>{label}: {INPUT_LABELS[precision].toLowerCase()}</label>
         <input
           id={`${id}-value`}
@@ -51,7 +52,7 @@ export function PartialDateField({ label, value, onChange, error }: Props) {
           value={value}
           aria-invalid={Boolean(error)}
           onChange={(event) => onChange(event.target.value)}
-          className={`min-w-0 flex-1 rounded-md border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-teal-600 ${error ? 'border-red-400' : 'border-slate-300'}`}
+          className={`min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-teal-600 ${error ? 'border-red-400' : 'border-slate-300'}`}
         />
       </div>
       {error && <p id={errorId} role="alert" className="text-sm text-red-600">{error}</p>}

@@ -91,9 +91,9 @@ export function PatientIdentifiersCard({ patientId }: { patientId: string }) {
 
   const data = identification.data
   return (
-    <section aria-labelledby="identifiers-title" className="rounded-xl border border-slate-200 bg-white">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4">
-        <h2 id="identifiers-title" className="text-base font-semibold text-slate-900">Dados identificativos</h2>
+    <section aria-labelledby="identifiers-title" className="flex flex-col">
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
+        <h2 id="identifiers-title" className="text-xl font-bold tracking-tight text-slate-900">Dados identificativos</h2>
         {data && !editing && (
           <div className="flex flex-wrap gap-2">
             {revealed ? (
@@ -107,16 +107,16 @@ export function PatientIdentifiersCard({ patientId }: { patientId: string }) {
           </div>
         )}
       </div>
-      {identification.isLoading && <div className="px-5 py-3"><LoadingSpinner label="A carregar dados identificativos…" /></div>}
+      {identification.isLoading && <div className=" py-3"><LoadingSpinner label="A carregar dados identificativos…" /></div>}
       {identification.isError && (
-        <div className="px-5 py-3"><ErrorState message={toUserMessage(identification.error)} onRetry={() => identification.refetch()} /></div>
+        <div className=" py-3"><ErrorState message={toUserMessage(identification.error)} onRetry={() => identification.refetch()} /></div>
       )}
       {data && !editing && (
         <dl className="divide-y divide-slate-100">
           {FIELDS.map(({ key, label }) => {
             const value = (revealed ?? data.identifiers)[key]
             return (
-              <div key={key} className="flex justify-between gap-3 px-5 py-3">
+              <div key={key} className="flex justify-between gap-3 py-3">
                 <dt className="text-sm text-slate-500">{label}</dt>
                 <dd className="font-mono text-sm font-medium text-slate-900">
                   {value ?? '—'}
@@ -128,7 +128,7 @@ export function PatientIdentifiersCard({ patientId }: { patientId: string }) {
         </dl>
       )}
       {editing && (
-        <form ref={formRef} noValidate onSubmit={save} aria-label="Editar dados identificativos" className="grid gap-3 px-5 py-4 sm:grid-cols-3">
+        <form ref={formRef} noValidate onSubmit={save} aria-label="Editar dados identificativos" className="grid gap-3 py-4 sm:grid-cols-3">
           {FIELDS.map(({ key, label, inputMode }) => (
             <TextField
               key={key}
@@ -148,7 +148,7 @@ export function PatientIdentifiersCard({ patientId }: { patientId: string }) {
           </div>
         </form>
       )}
-      {message && <FormMessage kind={message.kind} className="px-5 pb-4">{message.text}</FormMessage>}
+      {message && <FormMessage kind={message.kind} className=" pb-4">{message.text}</FormMessage>}
       <div className="pb-1" />
     </section>
   )

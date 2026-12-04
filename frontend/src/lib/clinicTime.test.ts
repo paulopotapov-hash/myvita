@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, clinicDateKey, clinicLocalToIso, formatClinicTime, mondayOf } from './clinicTime'
+import { addDays, clinicDateKey, clinicLocalToIso, formatClinicShortDay, formatClinicTime, mondayOf } from './clinicTime'
 
 describe('clinic time (Europe/Lisbon)', () => {
+  it('writes a short day in Lisbon time: weekday, day and month, no dots', () => {
+    expect(formatClinicShortDay('2026-12-08T14:00:00Z')).toBe('ter, 8 dez')
+    // 23:30 UTC on 31 July is already 1 August in Lisbon (WEST, UTC+1).
+    expect(formatClinicShortDay('2026-07-31T23:30:00Z')).toBe('sáb, 1 ago')
+  })
+
   it('turns Lisbon wall-clock times into instants across daylight saving', () => {
     expect(clinicLocalToIso('2027-03-26T09:00')).toBe('2027-03-26T09:00:00.000Z') // WET, UTC+0
     expect(clinicLocalToIso('2027-04-02T09:00')).toBe('2027-04-02T08:00:00.000Z') // WEST, UTC+1

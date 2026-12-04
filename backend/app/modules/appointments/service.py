@@ -1,10 +1,11 @@
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi import HTTPException, status
 from sqlalchemy import text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Query, Session
 
 from app.core.clinical_access import ClinicalAction, has_role_action, staff_profile
 from app.models import (
@@ -23,6 +24,7 @@ from app.modules.appointments.schemas import (
     AppointmentUpdateRequest,
 )
 from app.modules.notifications.events import NotificationEvent, notify
+from app.modules.scheduling.availability import local_day_bounds
 from app.modules.scheduling.booking import (
     PATIENT_TAKEN,
     AutoAssignment,
@@ -299,12 +301,18 @@ def _create_appointment(
     return appointment, assignment, ended
 
 
-def get_appointment_for_clinic(db: Session, appointment_id: uuid.UUID, clinic_id: str) -> Appointment:
-    appointment = (
-        db.query(Appointment)
-        .filter(Appointment.id == appointment_id, Appointment.clinic_id == clinic_id)
-        .first()
-    )
+def get_appointment_for_clinic(
+    db: Session, appointment_id: uuid.UUID, clinic_id: str, *, fresh: bool = False
+) -> Appointment:
+    """`fresh=True` re-reads the row even if this session already loaded it: required after
+    waiting for the clinic schedule lock, because the caller (the router's access check)
+    loaded the appointment BEFORE the lock and another request may have changed it since.
+    Deciding a status transition on that stale copy would, for instance, let a late
+    "confirm" resurrect an appointment that was cancelled in the meantime."""
+    query = db.query(Appointment).filter(Appointment.id == appointment_id, Appointment.clinic_id == clinic_id)
+    if fresh:
+        query = query.populate_existing()
+    appointment = query.first()
     if appointment is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Consulta não encontrada.")
     return appointment
@@ -323,7 +331,7 @@ def _update_appointment(
     db: Session, appointment_id: uuid.UUID, clinic_id: str, payload: AppointmentUpdateRequest, actor_user_id: uuid.UUID
 ) -> tuple[Appointment, AutoAssignment | None, AutoAssignment | None]:
     _lock_clinic_schedule(db, clinic_id)
-    appointment = get_appointment_for_clinic(db, appointment_id, clinic_id)
+    appointment = get_appointment_for_clinic(db, appointment_id, clinic_id, fresh=True)
     if appointment.status in {
         AppointmentStatus.CANCELLED,
         AppointmentStatus.COMPLETED,
@@ -439,7 +447,7 @@ def cancel_appointment(
     """Returns the cancelled appointment and the care assignment it had created, if that
     link ended with it (for the caller to audit)."""
     _lock_clinic_schedule(db, clinic_id)
-    appointment = get_appointment_for_clinic(db, appointment_id, clinic_id)
+    appointment = get_appointment_for_clinic(db, appointment_id, clinic_id, fresh=True)
     if appointment.status == AppointmentStatus.CANCELLED:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Consulta já cancelada.")
     if appointment.status in {AppointmentStatus.COMPLETED, AppointmentStatus.NO_SHOW}:
@@ -452,22 +460,64 @@ def cancel_appointment(
     return appointment, ended
 
 
+@dataclass(frozen=True)
+class AppointmentFilters:
+    """Optional narrowing of the appointment list (Hyperspace agenda, reception, global search).
+
+    Applied strictly AFTER the role/tenant/care-team scoping, so a filter can only
+    ever narrow what the caller is already entitled to see, never widen it.
+    """
+
+    day_from: date | None = None  # clinic-local (Europe/Lisbon) days, inclusive
+    day_to: date | None = None
+    staff_id: uuid.UUID | None = None
+    patient_id: uuid.UUID | None = None  # the chart's appointments; narrows, never grants access
+    statuses: tuple[AppointmentStatus, ...] = ()
+    search: str | None = None  # case-insensitive substring of the patient's name
+
+
+def _apply_filters(db: Session, query: Query[Appointment], filters: AppointmentFilters | None) -> Query[Appointment]:
+    if filters is None:
+        return query
+    if filters.day_from is not None and filters.day_to is not None:
+        start, end = local_day_bounds(filters.day_from, filters.day_to)
+        query = query.filter(Appointment.scheduled_at >= start, Appointment.scheduled_at < end)
+    if filters.staff_id is not None:
+        query = query.filter(Appointment.staff_id == filters.staff_id)
+    if filters.patient_id is not None:
+        query = query.filter(Appointment.patient_id == filters.patient_id)
+    if filters.statuses:
+        query = query.filter(Appointment.status.in_(filters.statuses))
+    if filters.search:
+        escaped = filters.search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        names = (
+            db.query(Patient.id)
+            .join(User, User.id == Patient.user_id)
+            .filter(Patient.clinic_id == Appointment.clinic_id, User.full_name.ilike(f"%{escaped}%", escape="\\"))
+        )
+        query = query.filter(Appointment.patient_id.in_(names))
+    return query
+
+
 def list_appointments_for_user(
-    db: Session, user: User, *, offset: int = 0, limit: int = 50
+    db: Session, user: User, *, offset: int = 0, limit: int = 50, filters: AppointmentFilters | None = None
 ) -> tuple[list[Appointment], int]:
     """
     Patients only ever see their own appointments. Clinic admins and
     administrative staff see every appointment within their own clinic;
     clinicians (doctor/nurse) only those of patients on their care team
     (active ClinicalCareAssignment). Never another clinic's, regardless of
-    what they might try to pass in query params (there are deliberately no
-    clinic_id/patient_id filters accepted from the client on this endpoint).
+    what they might try to pass in query params: there is deliberately no
+    clinic_id parameter, and the optional `filters` (including patient_id,
+    used by the Hyperspace chart) are applied only to the already-scoped
+    query, so they can narrow it but never reach another clinic's or another
+    care team's appointments.
     """
     if user.role == UserRole.PATIENT:
         patient = db.query(Patient).filter(Patient.user_id == user.id).first()
         if patient is None:
             return [], 0
-        query = db.query(Appointment).filter(Appointment.patient_id == patient.id)
+        query = _apply_filters(db, db.query(Appointment).filter(Appointment.patient_id == patient.id), filters)
         total = query.count()
         rows = query.order_by(Appointment.scheduled_at, Appointment.id).offset(offset).limit(limit).all()
         return rows, total
@@ -485,6 +535,7 @@ def list_appointments_for_user(
                 ClinicalCareAssignment.active.is_(True),
             )
             query = query.filter(Appointment.patient_id.in_(assigned_patient_ids))
+    query = _apply_filters(db, query, filters)
     total = query.count()
     rows = query.order_by(Appointment.scheduled_at, Appointment.id).offset(offset).limit(limit).all()
     return rows, total

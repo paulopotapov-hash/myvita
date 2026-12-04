@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Merged by Tauri into the app's Info.plist: macOS asks the user before the chat records a voice note. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>O myVita usa o microfone para gravar mensagens de voz para a tua equipa clínica.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>O myVita usa a câmara para tirar fotografias que envias à tua equipa clínica.</string>
+</dict>
+</plist>

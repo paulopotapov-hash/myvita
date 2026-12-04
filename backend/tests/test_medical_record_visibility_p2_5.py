@@ -13,7 +13,7 @@ from app.models import MedicalRecord, MedicalRecordRevision, MedicalRecordVisibi
 from app.modules.notifications.events import TEMPLATES, NotificationEvent
 from tests.clinical_support import Tenant, audit, make_tenant, prescribe, use
 
-PATIENT_RECORD_KEYS = {"view", "id", "author_name", "title", "content", "created_at", "updated_at"}
+PATIENT_RECORD_KEYS = {"view", "id", "author_name", "title", "content", "created_at", "updated_at", "signed_at", "signed_by_name", "addenda"}
 INTERNAL_NOTE = "Suspeita de abuso de substâncias, não partilhar"
 SHARED_TITLE = "Plano terapêutico de oncologia"
 SHARED_CONTENT = "Iniciar quimioterapia adjuvante"

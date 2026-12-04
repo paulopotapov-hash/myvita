@@ -18,7 +18,7 @@ export function PatientInbox() {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-      <h1 className="text-2xl font-semibold text-slate-900">Mensagens</h1>
+      <h1 className="text-3xl font-bold tracking-tight text-slate-900">Mensagens</h1>
       {conversations.isLoading && <LoadingSpinner label="A carregar conversas…" />}
       {conversations.isError && <ErrorState message={toUserMessage(conversations.error)} onRetry={() => conversations.refetch()} />}
       {conversations.data?.items.length === 0 && (

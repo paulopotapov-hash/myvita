@@ -1,5 +1,6 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { Button } from '../Button'
+import { RowMenu } from '../RowMenu'
 import { EmptyState } from '../EmptyState'
 import { ErrorState } from '../ErrorState'
 import { FormMessage } from '../FormMessage'
@@ -125,7 +126,7 @@ export function ClinicalHistorySection({ patientId, mode, medicationSlot }: Prop
           {entry.confirmed && entry.confirmed_by_name && <p className="text-xs text-slate-500">Confirmado por {entry.confirmed_by_name}</p>}
         </div>
         {canChange && (
-          <div className="flex flex-wrap gap-2">
+          <RowMenu label={`Ações: ${entry.name ?? 'entrada'}`}>
             <Button variant="secondary" aria-describedby={describedBy} disabled={busy} onClick={() => { setMessage(null); setServerErrors({}); setEditing({ kind: 'edit', entry }) }}>Editar</Button>
             {staff && !entry.confirmed && (
               <Button variant="secondary" aria-describedby={describedBy} disabled={busy} onClick={() => run({ kind: 'confirm', id: entry.id, version: entry.version }, 'Entrada confirmada.')}>Confirmar</Button>
@@ -135,8 +136,8 @@ export function ClinicalHistorySection({ patientId, mode, medicationSlot }: Prop
             ) : (
               <Button variant="secondary" aria-describedby={describedBy} disabled={busy} onClick={() => { setDialogError(''); setDialog({ kind: 'hide', entry }) }}>Ocultar ao paciente</Button>
             ))}
-            <Button variant="secondary" aria-describedby={describedBy} disabled={busy} onClick={() => { setDialogError(''); setDialog({ kind: 'remove', entry }) }}>Apagar</Button>
-          </div>
+            <Button data-danger variant="secondary" aria-describedby={describedBy} disabled={busy} onClick={() => { setDialogError(''); setDialog({ kind: 'remove', entry }) }}>Apagar</Button>
+          </RowMenu>
         )}
       </li>
     )
@@ -147,7 +148,7 @@ export function ClinicalHistorySection({ patientId, mode, medicationSlot }: Prop
     const headingId = `history-${category}`
     const addLabel = `${staff ? 'Adicionar' : 'Declarar'} ${CATEGORY_SINGULAR[category]}`
     return (
-      <section key={category} aria-labelledby={headingId} className="rounded-xl border border-slate-200 bg-white p-5">
+      <section key={category} aria-labelledby={headingId} className="border-t border-slate-200/70 pt-6 first:border-t-0 first:pt-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id={headingId} className="text-base font-semibold text-slate-900">{CATEGORY_LABELS[category]}</h2>
           {!(editing?.kind === 'create' && editing.category === category) && (

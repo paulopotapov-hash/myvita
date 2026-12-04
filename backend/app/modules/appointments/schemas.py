@@ -44,6 +44,9 @@ class AppointmentPublic(BaseModel):
     status: AppointmentStatus
     reason: str | None
     patient_confirmed_at: datetime | None = None  # the patient confirmed they will come (step 7)
+    # Display names of the patient and professional, on every staff response (list, detail, mutations).
+    patient_name: str | None = None
+    staff_name: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -61,7 +64,7 @@ class AppointmentPatientView(BaseModel):
     status: AppointmentStatus
     reason: str | None
     appointment_type: str  # "Consulta" for appointments created before appointment types
-    specialty: str | None
+    specialty: str | None  # the type's specialty, else the professional's own label
     location: str | None  # the clinic's address
     # Step 5: whether the patient may still cancel or reschedule in the app, until when
     # (the clinic's deadline), and how it is rescheduled: "direct" (free slots) or
@@ -73,6 +76,8 @@ class AppointmentPatientView(BaseModel):
     # before the start while it is active).
     patient_confirmed_at: datetime | None
     can_confirm: bool
+    # The professional's profile photo for the avatar (opaque id), if they have one.
+    staff_photo_id: uuid.UUID | None = None
 
 
 AppointmentOut = Annotated[AppointmentPublic | AppointmentPatientView, Field(discriminator="view")]

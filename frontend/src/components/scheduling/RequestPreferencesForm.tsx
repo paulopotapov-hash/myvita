@@ -52,7 +52,7 @@ export function RequestPreferencesForm({ maxDate, submitLabel, isPending, error,
   }
 
   return (
-    <form noValidate onSubmit={submit} aria-label="Preferências para a consulta" className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4">
+    <form noValidate onSubmit={submit} aria-label="Preferências para a consulta" className="flex flex-col gap-4 rounded-2xl bg-slate-50 p-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField label="A partir de" type="date" value={from} min={today} max={maxDate} onChange={(event) => setFrom(event.target.value)} />
         <TextField label="Até (opcional)" type="date" value={to} min={from || today} max={maxDate} onChange={(event) => setTo(event.target.value)} />
@@ -61,7 +61,7 @@ export function RequestPreferencesForm({ maxDate, submitLabel, isPending, error,
         <legend className="text-sm font-medium text-slate-700">Dias da semana (opcional)</legend>
         <div className="flex flex-wrap gap-2">
           {WEEKDAYS.map((label, day) => (
-            <label key={label} className="flex min-h-11 items-center gap-2 rounded-md border border-slate-200 px-3 text-sm">
+            <label key={label} className="flex min-h-11 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm">
               <input
                 type="checkbox"
                 checked={weekdays.includes(day)}
@@ -78,7 +78,7 @@ export function RequestPreferencesForm({ maxDate, submitLabel, isPending, error,
         <legend className="text-sm font-medium text-slate-700">Período do dia</legend>
         <div className="flex flex-wrap gap-2">
           {([['', 'Indiferente'], ['morning', 'Manhã'], ['afternoon', 'Tarde']] as Array<[RequestPeriod | '', string]>).map(([value, label]) => (
-            <label key={label} className="flex min-h-11 items-center gap-2 rounded-md border border-slate-200 px-3 text-sm">
+            <label key={label} className="flex min-h-11 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm">
               <input type="radio" name="preferred-period" checked={period === value} onChange={() => setPeriod(value)} />
               {label}
             </label>

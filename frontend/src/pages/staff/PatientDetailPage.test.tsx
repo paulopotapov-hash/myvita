@@ -47,6 +47,7 @@ vi.mock('../../hooks/usePatientPhoto', () => ({
   usePatientPhoto: () => ({ data: { approved: null, pending: null, can_review: false } }),
   usePhotoDecision: () => ({ mutate: vi.fn(), isPending: false }),
 }))
+vi.mock('../../hooks/useHyperspace', () => ({ useAppointmentList: () => ({ data: { items: [], total: 0 }, isLoading: false, isError: false }) }))
 vi.mock('../../hooks/useSession', () => ({
   useSession: () => ({
     user: { id: 'user-1', email: 'admin@example.com', full_name: 'Admin', clinic_id: 'clinic-1', ...sessionState },
@@ -186,6 +187,8 @@ describe('PatientDetailPage documents tab', () => {
     await user.click(screen.getByRole('tab', { name: 'Documentos' }))
     expect(screen.getByRole('heading', { name: 'Documentos' })).toBeInTheDocument()
     expect(screen.getByText('Documentos de Ana Silva')).toBeInTheDocument()
+    // The upload form opens in a side sheet from "Novo documento".
+    await user.click(screen.getByRole('button', { name: 'Novo documento' }))
     expect(screen.getByRole('form', { name: 'Carregar documento' })).toBeInTheDocument()
   })
 })

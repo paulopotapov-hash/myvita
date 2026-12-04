@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Button } from './Button'
+import { FormDrawer, SectionHeader } from './FormDrawer'
+import { RowMenu } from './RowMenu'
 import { EmptyState } from './EmptyState'
 import { ErrorState } from './ErrorState'
 import { LoadingSpinner } from './LoadingSpinner'
@@ -46,6 +48,7 @@ export function DocumentsSection({ patientId, canManage, patientName }: Props) {
   const [titleError, setTitleError] = useState('')
   const [uploadMessage, setUploadMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
   const [actionError, setActionError] = useState('')
+  const [uploadOpen, setUploadOpen] = useState(false)
   // Deep link from a "Novo documento" notification: ?document=<id>.
   const [searchParams] = useSearchParams()
   const linkedId = searchParams.get('document')
@@ -93,6 +96,7 @@ export function DocumentsSection({ patientId, canManage, patientName }: Props) {
         setTitle('')
         if (fileInput.current) fileInput.current.value = ''
         setPage(1)
+        setUploadOpen(false)
         setUploadMessage({ tone: 'ok', text: `Documento “${created.title}” carregado com sucesso.` })
       },
       onError: (error) => setUploadMessage({ tone: 'error', text: uploadErrorMessage(error) }),
@@ -100,17 +104,22 @@ export function DocumentsSection({ patientId, canManage, patientName }: Props) {
   }
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-6">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-medium">Documentos</h2>
-          {patientName && <p className="text-sm text-slate-500">Documentos de {patientName}</p>}
-        </div>
-        {documents.data && <p className="text-sm text-slate-500">{total} {total === 1 ? 'documento' : 'documentos'}</p>}
-      </div>
-
-      {canManage && (
-        <form className="mb-6 flex flex-col gap-3 border-b border-slate-100 pb-5" onSubmit={submitUpload} aria-label="Carregar documento" noValidate>
+    <section className="flex flex-col">
+      <SectionHeader title="Documentos" action={canManage && (
+        <Button onClick={() => { setUploadMessage(null); setUploadOpen(true) }}>Novo documento</Button>
+      )}>
+        <p className="text-sm text-slate-500">
+          {patientName && <span>Documentos de {patientName}</span>}
+          {patientName && documents.data && <span aria-hidden="true"> · </span>}
+          {documents.data && <span>{total} {total === 1 ? 'documento' : 'documentos'}</span>}
+        </p>
+      </SectionHeader>
+      {canManage && !uploadOpen && uploadMessage?.tone === 'ok' && (
+        <p role="status" className="mb-3 text-sm text-teal-700">{uploadMessage.text}</p>
+      )}
+      {canManage && uploadOpen && (
+        <FormDrawer title="Carregar documento" onClose={() => { if (!upload.isPending) setUploadOpen(false) }}>
+        <form className="flex flex-col gap-4" onSubmit={submitUpload} aria-label="Carregar documento" noValidate>
           <TextField
             label="Título do documento"
             required
@@ -129,7 +138,7 @@ export function DocumentsSection({ patientId, canManage, patientName }: Props) {
               accept={DOCUMENT_ACCEPT}
               disabled={upload.isPending}
               onChange={(event) => chooseFile(event.target.files?.[0] ?? null)}
-              className="rounded-md border border-slate-300 px-3 py-2 font-normal file:mr-3 file:rounded-md file:border-0 file:bg-teal-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-teal-800"
+              className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-base font-normal file:mr-3 file:rounded-lg file:border-0 file:bg-teal-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-teal-800"
             />
           </label>
           {selected && (
@@ -151,6 +160,7 @@ export function DocumentsSection({ patientId, canManage, patientName }: Props) {
             </p>
           )}
         </form>
+        </FormDrawer>
       )}
 
       {actionError && <p role="alert" className="mb-3 text-sm text-red-700">{actionError}</p>}
@@ -184,7 +194,7 @@ export function DocumentsSection({ patientId, canManage, patientName }: Props) {
                   </p>
                   <p className="text-xs text-slate-500">Carregado por {document.uploaded_by_name}</p>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <RowMenu label={`Ações: ${document.title}`}>
                   <Button
                     variant="secondary"
                     isLoading={downloading}
@@ -200,7 +210,7 @@ export function DocumentsSection({ patientId, canManage, patientName }: Props) {
                   >
                     Transferir
                   </Button>
-                </div>
+                </RowMenu>
               </li>
             )
           })}

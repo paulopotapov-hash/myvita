@@ -27,6 +27,9 @@ export interface UserPublic {
   patient_id: string | null
   // Always sent by the backend; optional here only so older fixtures that
   // predate account lifecycle still type-check. Absent means "nothing pending".
+  /** Session lock state and the clinic's inactivity limit (minutes). */
+  session_locked?: boolean
+  idle_lock_minutes?: number | null
   must_change_password?: boolean
   mfa_enabled?: boolean
   mfa_required?: boolean
@@ -92,6 +95,8 @@ export interface PatientPublic {
   id: string
   clinic_id: string
   full_name: string
+  /** The patient's account email (contact data, like phone and address). */
+  email?: string | null
   birth_date: string | null // ISO date (YYYY-MM-DD), as sent by the backend
   phone: string | null
   address: PatientAddress
@@ -119,6 +124,12 @@ export interface PatientIdentification {
   full_name: string
   identifiers: PatientIdentifiers
   can_edit: boolean
+  /** Contact data for the administrative card (not clinical). */
+  birth_date?: string | null
+  email?: string | null
+  phone?: string | null
+  address?: PatientAddress | null
+  is_active?: boolean | null
 }
 
 export type PatientIdentifiersUpdateRequest = Partial<{ [K in keyof PatientIdentifiers]: string | null }>
@@ -150,6 +161,11 @@ export interface AppointmentPublic {
   duration_minutes: number
   status: AppointmentStatus
   reason: string | null
+  /** The patient confirmed they will come (scheduling step 7). */
+  patient_confirmed_at?: string | null
+  /** Display names of the patient and professional (every staff response). */
+  patient_name?: string | null
+  staff_name?: string | null
 }
 
 /** Patient view: the professional's display name, no internal identifiers. */
@@ -164,9 +180,12 @@ export interface AppointmentPatientView {
   reason: string | null
   /** "Consulta" for appointments made before appointment types existed. */
   appointment_type: string
+  /** The type's specialty, else the professional's own specialty label. */
   specialty: string | null
   /** The clinic's address. */
   location: string | null
+  /** The professional's profile photo (opaque id for /api/v1/staff-photos/{id}/image), if any. */
+  staff_photo_id?: string | null
   /** Whether the patient may still cancel or reschedule in the app (server rule). */
   can_change: boolean
   /** Until when (the clinic's deadline); null once it is no longer active. */
@@ -293,6 +312,34 @@ export interface MedicalRecordPublic {
   visibility_changed_at: string | null
   visibility_changed_by_name: string | null
   version: number
+  /** Internal clinical signature (not a qualified electronic signature). Optional only for older fixtures. */
+  status?: MedicalRecordStatus
+  signed_at?: string | null
+  signed_by_name?: string | null
+  content_hash?: string | null
+  addenda?: MedicalRecordAddendum[]
+  created_at: string
+  updated_at: string
+}
+
+/** unsigned: editable. signed: immutable. amended: signed, with at least one addendum. */
+export type MedicalRecordStatus = 'unsigned' | 'signed' | 'amended'
+
+export interface MedicalRecordAddendum {
+  id: string
+  author_name: string
+  content: string
+  created_at: string
+}
+
+/** A professional's autosaved, private draft (never a medical record, never shown to the patient). */
+export interface MedicalRecordDraft {
+  id: string
+  patient_id: string
+  appointment_id: string | null
+  title: string
+  content: string
+  version: number
   created_at: string
   updated_at: string
 }
@@ -304,6 +351,9 @@ export interface MedicalRecordPatientView {
   author_name: string
   title: string
   content: string
+  signed_at?: string | null
+  signed_by_name?: string | null
+  addenda?: MedicalRecordAddendum[]
   created_at: string
   updated_at: string
 }
@@ -340,6 +390,8 @@ interface ClinicalResultCommon {
   result_date: string
   /** Optional link to an existing document of the same patient. */
   document_id: string | null
+  /** The linked document is a PNG/JPEG (an X-ray, a scan): it can be shown as a picture. */
+  document_is_image?: boolean
   author_name: string
 }
 
@@ -371,6 +423,39 @@ export interface ClinicalResultPatientView extends ClinicalResultCommon {
 }
 
 export type ClinicalResultPublic = ClinicalResultStaffView | ClinicalResultPatientView
+
+/** One line of a result report: an analysis (or an exam) of the requisition. */
+export interface ResultReportRow {
+  result_id: string
+  title: string
+  value: string | null
+  unit: string | null
+  reference_range: string | null
+  /** Outside a numeric reference range. */
+  flag: 'low' | 'high' | null
+  summary: string | null
+  document_id: string | null
+  document_is_image: boolean
+  corrects_previous: boolean
+}
+
+/**
+ * The report the clinic issued for a released result: the results of the same requisition
+ * (category, clinical date, responsible professional). Same content as the PDF.
+ */
+export interface ClinicalResultReport {
+  number: string
+  title: string
+  service: string
+  category: ClinicalResultCategory
+  clinic: { name: string; address: string | null; phone: string | null; nif: string | null }
+  patient: { name: string; birth_date: string | null }
+  clinical_date: string
+  validated_at: string
+  validated_by: string
+  issued_at: string
+  rows: ResultReportRow[]
+}
 
 export interface ClinicalResultCreateRequest {
   category: ClinicalResultCategory
@@ -700,12 +785,32 @@ export interface ConversationPublic {
   /** False when closed, or when nobody on the care team could read a patient reply. */
   can_reply: boolean
   team: ConversationTeamState | null
+  /** Inbox preview: one short line of the latest message, when it was sent and whether I wrote it (null without messages). */
+  last_message_preview?: string | null
+  last_message_at?: string | null
+  last_message_is_mine?: boolean | null
+  /** The professional's profile photo (both sides) and the patient's approved photo (staff only). */
+  staff_photo_id?: string | null
+  patient_photo_id?: string | null
   created_at: string
   /** Latest activity (last message, or creation). */
   updated_at: string
 }
 
 export type MessageSenderRole = 'patient' | 'doctor' | 'nurse' | 'staff'
+
+/** A file, photo or voice note sent in a conversation (one per message). */
+export type MessageAttachmentKind = 'file' | 'image' | 'audio' | 'document'
+
+export interface MessageAttachmentPublic {
+  id: string
+  kind: MessageAttachmentKind
+  filename: string
+  content_type: string
+  file_size: number
+  /** Voice notes only. */
+  duration_seconds: number | null
+}
 
 export interface MessagePublic {
   id: string
@@ -714,9 +819,11 @@ export interface MessagePublic {
   sender_role: MessageSenderRole
   /** Written by the current user (no internal user ids are exposed). */
   is_mine: boolean
+  /** Empty for a file, photo or voice note sent without a caption. */
   body: string
   read_at: string | null
   created_at: string
+  attachment?: MessageAttachmentPublic | null
 }
 
 export interface ConversationDetail extends ConversationPublic {

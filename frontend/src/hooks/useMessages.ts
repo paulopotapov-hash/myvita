@@ -1,7 +1,8 @@
+import { useEffect, useMemo } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '../lib/apiClient'
 import { messagesService } from '../services/messages'
-import type { ConversationFilters } from '../services/messages'
+import type { ConversationFilters, OutgoingAttachment } from '../services/messages'
 import { patientsService } from '../services/patients'
 import type { ConversationCreateRequest, ConversationStatus } from '../types/api'
 
@@ -12,6 +13,23 @@ export function useConversations(page: number, pageSize: number, enabled = true,
   return useQuery({
     queryKey: [...CONVERSATIONS_KEY, 'list', page, pageSize, filters.status ?? null, Boolean(filters.needsReview)],
     queryFn: ({ signal }) => messagesService.list(page, pageSize, filters, signal),
+    enabled,
+  })
+}
+
+export const INBOX_PAGE_SIZE = 30
+
+/**
+ * The Hyperspace inbox: most recently active first, filtered and searched on the
+ * server, one page at a time. The key sits under ['conversations', 'list'], so
+ * every mutation and live event that refreshes conversation lists refreshes it too.
+ */
+export function useConversationInbox(filters: ConversationFilters, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: [...CONVERSATIONS_KEY, 'list', 'inbox', filters.status ?? null, Boolean(filters.needsReview), Boolean(filters.unread), filters.search?.trim() ?? ''],
+    queryFn: ({ pageParam, signal }) => messagesService.list(pageParam, INBOX_PAGE_SIZE, filters, signal),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, pages) => (pages.length * INBOX_PAGE_SIZE < lastPage.total ? pages.length + 1 : undefined),
     enabled,
   })
 }
@@ -34,11 +52,12 @@ export function useSendMessage(conversationId: string) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (body: string) => messagesService.send(conversationId, body),
-    onSuccess: () =>
-      Promise.all([
-        client.invalidateQueries({ queryKey: [...CONVERSATIONS_KEY, 'list'] }),
-        client.invalidateQueries({ queryKey: [...CONVERSATIONS_KEY, 'detail', conversationId] }),
-      ]),
+    // Not awaited: the server has confirmed the message, so the composer clears at once
+    // (no window in which the same text could be sent twice); the views refresh behind it.
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: [...CONVERSATIONS_KEY, 'list'] })
+      void client.invalidateQueries({ queryKey: [...CONVERSATIONS_KEY, 'detail', conversationId] })
+    },
     // A 403 means the thread became read-only meanwhile: refresh so `can_reply` updates.
     onError: (error) => {
       if (error instanceof ApiError && error.status === 403) {
@@ -47,6 +66,38 @@ export function useSendMessage(conversationId: string) {
       }
     },
   })
+}
+
+export function useSendAttachment(conversationId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (attachment: OutgoingAttachment) => messagesService.sendAttachment(conversationId, attachment),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: [...CONVERSATIONS_KEY, 'list'] })
+      void client.invalidateQueries({ queryKey: [...CONVERSATIONS_KEY, 'detail', conversationId] })
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 403) {
+        void client.invalidateQueries({ queryKey: [...CONVERSATIONS_KEY, 'detail', conversationId] })
+        void client.invalidateQueries({ queryKey: [...CONVERSATIONS_KEY, 'list'] })
+      }
+    },
+  })
+}
+
+/** A photo's or voice note's bytes as an object URL, revoked when no longer shown. */
+export function useAttachmentUrl(conversationId: string, attachmentId: string, enabled: boolean) {
+  const query = useQuery({
+    queryKey: [...CONVERSATIONS_KEY, 'attachment', conversationId, attachmentId],
+    queryFn: async ({ signal }) => (await messagesService.attachment(conversationId, attachmentId, signal)).blob,
+    enabled,
+    staleTime: Infinity,
+    gcTime: 5 * 60_000,
+    retry: false,
+  })
+  const url = useMemo(() => (query.data ? URL.createObjectURL(query.data) : null), [query.data])
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
+  return { url, isError: query.isError, isLoading: query.isLoading }
 }
 
 export function useMarkConversationRead(conversationId: string) {

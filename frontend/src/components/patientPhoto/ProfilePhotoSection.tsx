@@ -58,7 +58,7 @@ export function ProfilePhotoSection({ name }: { name: string }) {
   }
 
   return (
-    <section aria-labelledby="profile-photo" className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-5">
+    <section aria-labelledby="profile-photo" className="flex flex-col gap-4 rounded-2xl bg-slate-50 p-5">
       <h2 id="profile-photo" className="text-base font-semibold text-slate-900">Foto de perfil</h2>
       {photo.isLoading && <LoadingSpinner label="A carregar a foto…" />}
       {photo.isError && <ErrorState message={toUserMessage(photo.error)} onRetry={() => photo.refetch()} />}

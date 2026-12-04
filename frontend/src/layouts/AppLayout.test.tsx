@@ -90,7 +90,7 @@ describe('AppLayout navigation', () => {
   it('names the page in the document title', async () => {
     renderLayoutAsRole('staff')
     await screen.findByRole('button', { name: 'Menu da conta' })
-    expect(document.title).toBe('Início · myVita')
+    expect(document.title).toBe('Painel · myVita')
   })
 
   it('moves focus to the main content and retitles the page after an in-app navigation, but not on first load', async () => {

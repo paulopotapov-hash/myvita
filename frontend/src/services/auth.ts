@@ -15,6 +15,9 @@ export const authService = {
   verifyMfa: (code: string) => api.post<UserPublic>('/api/v1/auth/mfa/verify', { code }),
   logout: () => api.post<void>('/api/v1/auth/logout'),
   me: (signal?: AbortSignal) => api.get<UserPublic>('/api/v1/auth/me', signal),
+  /** Locks this session on the server (not a logout): everything answers 423 until `unlock`. */
+  lock: () => api.post<void>('/api/v1/auth/lock'),
+  unlock: (password: string) => api.post<UserPublic>('/api/v1/auth/unlock', { password }),
   changePassword: (payload: PasswordChangeRequest) =>
     api.post<void>('/api/v1/auth/change-password', payload),
   startMfaSetup: () => api.post<MfaSetupResponse>('/api/v1/auth/mfa/setup'),

@@ -15,6 +15,7 @@ from uuid import UUID
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 # jwt.encode/decode also accepts "none" and asymmetric algorithms (RS*, ES*,
 # EdDSA) we have no key material for. Restricting to the HMAC family we
@@ -72,6 +73,7 @@ class Settings(BaseSettings):
     # makes pydantic reject it at startup instead.
     ENVIRONMENT: Literal["development", "staging", "production"] = "development"
     DEBUG: bool = False
+    LOCAL_DEMO_MODE: bool = False
 
     # Database
     DATABASE_URL: str = Field(
@@ -209,6 +211,27 @@ class Settings(BaseSettings):
         if v not in _ALLOWED_JWT_ALGORITHMS:
             raise ValueError(f"JWT_ALGORITHM must be one of {sorted(_ALLOWED_JWT_ALGORITHMS)}, got {v!r}.")
         return v
+
+    @model_validator(mode="after")
+    def _local_demo_is_isolated(self) -> "Settings":
+        if not self.LOCAL_DEMO_MODE:
+            return self
+        url = make_url(self.DATABASE_URL)
+        if (
+            self.ENVIRONMENT != "development"
+            or url.get_backend_name() != "postgresql"
+            or url.database != "myvita_demo"
+            or url.host not in {"localhost", "127.0.0.1", "db"}
+            or self.COOKIE_SECURE
+            or self.MFA_REQUIRED_FOR_STAFF
+            or self.ALLOW_PUBLIC_CLINIC_ONBOARDING
+            or self.ALLOW_PUBLIC_PATIENT_REGISTRATION
+            or self.ALLOW_DIRECT_STAFF_CREATION
+            or set(self.CORS_ORIGINS) != {"http://localhost:5173"}
+            or not set(self.ALLOWED_HOSTS).issubset({"localhost", "127.0.0.1", "testserver"})
+        ):
+            raise ValueError("LOCAL_DEMO_MODE requires development, an isolated myvita_demo PostgreSQL database and loopback-only HTTP configuration.")
+        return self
 
     @model_validator(mode="after")
     def _siem_config_is_coherent(self) -> "Settings":

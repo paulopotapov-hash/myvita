@@ -27,6 +27,7 @@ start conversations; patients reply in threads opened by staff.
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -40,8 +41,12 @@ from app.models import (
     Conversation,
     ConversationStatus,
     Message,
+    MessageAttachment,
     Patient,
+    PatientPhoto,
+    PatientPhotoStatus,
     Staff,
+    StaffPhoto,
     StaffRole,
     User,
     UserRole,
@@ -51,6 +56,7 @@ from app.modules.messages.schemas import (
     ConversationDetail,
     ConversationPublic,
     ConversationTeamState,
+    MessageAttachmentPublic,
     MessagePublic,
     SenderRole,
 )
@@ -137,7 +143,9 @@ def _team_can_read() -> Any:
     )
 
 
-def _summary_query(db: Session, user: User, caller: Caller | None) -> Any:
+def _summary_query(
+    db: Session, user: User, caller: Caller | None, *, unread_only: bool = False, search: str | None = None
+) -> Any:
     """Conversations visible to the caller, with names, unread count and reply state, in one query."""
     patient_user = aliased(User)
     opener_user = aliased(User)
@@ -157,6 +165,15 @@ def _summary_query(db: Session, user: User, caller: Caller | None) -> Any:
         .correlate(Conversation, patient_user)
         .scalar_subquery()
     )
+    latest = (
+        select(Message.id)
+        .where(Message.conversation_id == Conversation.id)
+        .order_by(Message.created_at.desc(), Message.id.desc())
+        .limit(1)
+        .correlate(Conversation)
+        .scalar_subquery()
+    )
+    last_message = aliased(Message)
     query = (
         db.query(
             Conversation,
@@ -164,13 +181,29 @@ def _summary_query(db: Session, user: User, caller: Caller | None) -> Any:
             opener_user.full_name.label("staff_name"),
             unread.label("unread_count"),
             can_reply.label("can_reply"),
+            func.left(last_message.body, PREVIEW_SOURCE_LENGTH).label("last_body"),
+            last_message.created_at.label("last_message_at"),
+            select(MessageAttachment.kind)
+            .where(MessageAttachment.message_id == last_message.id)
+            .correlate(last_message)
+            .scalar_subquery()
+            .label("last_attachment_kind"),
+            (last_message.sender_user_id == user.id).label("last_message_is_mine"),
         )
         .join(Patient, Patient.id == Conversation.patient_id)
         .join(patient_user, patient_user.id == Patient.user_id)
         .join(Staff, Staff.id == Conversation.staff_id)
         .join(opener_user, opener_user.id == Staff.user_id)
+        .outerjoin(last_message, last_message.id == latest)
         .filter(Conversation.clinic_id == user.clinic_id)
     )
+    if unread_only:
+        query = query.filter(unread > 0)
+    if search:
+        # The other participant: the opening professional for the patient, the patient for staff.
+        name = opener_user.full_name if caller is not None and caller.side == "patient" else patient_user.full_name
+        escaped = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        query = query.filter(name.ilike(f"%{escaped}%", escape="\\"))
     if caller is None:
         return query.filter(false())
     if caller.side == "patient":
@@ -181,6 +214,24 @@ def _summary_query(db: Session, user: User, caller: Caller | None) -> Any:
     return query.filter(_active_assignment(caller.staff.id))
 
 
+PREVIEW_SOURCE_LENGTH = 200
+PREVIEW_LENGTH = 120
+
+
+# The inbox line of a file, photo or voice note sent without a caption: never its filename.
+ATTACHMENT_PREVIEWS = {"file": "Ficheiro", "image": "Fotografia", "audio": "Mensagem de voz", "document": "Documento"}
+
+
+def message_preview(body: str | None) -> str | None:
+    """One line, at most PREVIEW_LENGTH characters, for the inbox (None when empty)."""
+    if body is None:
+        return None
+    line = " ".join(body.split())
+    if not line:
+        return None
+    return line if len(line) <= PREVIEW_LENGTH else f"{line[: PREVIEW_LENGTH - 1].rstrip()}…"
+
+
 def _staff_names(db: Session, staff_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
     if not staff_ids:
         return {}
@@ -188,8 +239,28 @@ def _staff_names(db: Session, staff_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]
     return {staff_id: name for staff_id, name in rows}
 
 
+def _photo_ids(db: Session, conversations: list[Conversation], staff_side: bool) -> tuple[dict[uuid.UUID, uuid.UUID], dict[uuid.UUID, uuid.UUID]]:
+    """(staff id -> professional's photo id, patient id -> approved photo id [staff only])."""
+    staff_ids = {conversation.staff_id for conversation in conversations if conversation.staff_id is not None}
+    staff_photos: dict[uuid.UUID, uuid.UUID] = {}
+    if staff_ids:
+        rows = db.query(Staff.id, StaffPhoto.id).join(StaffPhoto, StaffPhoto.user_id == Staff.user_id).filter(Staff.id.in_(staff_ids)).all()
+        staff_photos = {staff_id: photo_id for staff_id, photo_id in rows}
+    patient_photos: dict[uuid.UUID, uuid.UUID] = {}
+    patient_ids = {conversation.patient_id for conversation in conversations}
+    if staff_side and patient_ids:
+        rows = (
+            db.query(PatientPhoto.patient_id, PatientPhoto.id)
+            .filter(PatientPhoto.patient_id.in_(patient_ids), PatientPhoto.status == PatientPhotoStatus.APPROVED)
+            .all()
+        )
+        patient_photos = {patient_id: photo_id for patient_id, photo_id in rows}
+    return staff_photos, patient_photos
+
+
 def _to_public(db: Session, rows: list[Any], caller: Caller | None) -> list[ConversationPublic]:
     staff_side = caller is not None and caller.side == "staff"
+    staff_photos, patient_photos = _photo_ids(db, [row[0] for row in rows], staff_side)
     names = (
         _staff_names(
             db,
@@ -235,6 +306,11 @@ def _to_public(db: Session, rows: list[Any], caller: Caller | None) -> list[Conv
                     if staff_side
                     else None
                 ),
+                last_message_preview=message_preview(row.last_body) or ATTACHMENT_PREVIEWS.get(row.last_attachment_kind),
+                last_message_at=row.last_message_at,
+                last_message_is_mine=bool(row.last_message_is_mine) if row.last_message_at is not None else None,
+                staff_photo_id=staff_photos.get(conversation.staff_id) if conversation.staff_id else None,
+                patient_photo_id=patient_photos.get(conversation.patient_id) if staff_side else None,
                 created_at=conversation.created_at,
                 updated_at=conversation.updated_at,
             )
@@ -331,11 +407,15 @@ def list_conversations(
     limit: int = 50,
     status_filter: ConversationStatus | None = None,
     needs_review: bool | None = None,
+    unread_only: bool = False,
+    search: str | None = None,
 ) -> tuple[list[ConversationPublic], int]:
+    """`unread_only` and `search` (the other participant's name: the patient for staff,
+    the opening professional for the patient) narrow the caller's own scope only."""
     caller = _caller(db, user)
     if caller is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=_NO_MESSAGING)
-    query = _summary_query(db, user, caller)
+    query = _summary_query(db, user, caller, unread_only=unread_only, search=search)
     if status_filter is not None:
         query = query.filter(Conversation.status == status_filter)
     # Triage metadata is staff-only: a patient asking for it simply gets no filter.
@@ -389,6 +469,7 @@ def get_conversation_detail(
                 Staff.user_id.in_(sender_ids), Staff.clinic_id == user.clinic_id
             )
         }
+    attachments = attachments_of(db, [message.id for message in messages])
     detail = ConversationDetail(
         **summary.model_dump(),
         messages=[
@@ -401,11 +482,46 @@ def get_conversation_detail(
                 body=message.body,
                 read_at=message.read_at,
                 created_at=message.created_at,
+                attachment=attachments.get(message.id),
             )
             for message in messages
         ],
     )
     return detail, total
+
+
+def attachments_of(db: Session, message_ids: list[uuid.UUID]) -> dict[uuid.UUID, MessageAttachmentPublic]:
+    if not message_ids:
+        return {}
+    rows = db.query(MessageAttachment).filter(MessageAttachment.message_id.in_(message_ids)).all()
+    return {row.message_id: attachment_public(row) for row in rows}
+
+
+def attachment_public(row: MessageAttachment) -> MessageAttachmentPublic:
+    return MessageAttachmentPublic(
+        id=row.id,
+        kind=row.kind,  # type: ignore[arg-type]  # checked by the table constraint
+        filename=row.filename,
+        content_type=row.content_type,
+        file_size=row.file_size,
+        duration_seconds=row.duration_seconds,
+    )
+
+
+def _announce(db: Session, conversation: Conversation, patient_user_id: uuid.UUID, dedupe_key: str) -> None:
+    """Live-update event for everyone in the conversation (the patient and the active care
+    team who may read it), including the actor's other windows. Identifiers only."""
+    from app.modules.events.outbox import emit
+
+    audience = set(_team_recipients(db, conversation, _REPLY_ROLES)) | {patient_user_id}
+    emit(
+        db,
+        clinic_id=conversation.clinic_id,
+        recipients=User.id.in_(audience),
+        topic="conversations",
+        resource_id=conversation.id,
+        dedupe_key=dedupe_key,
+    )
 
 
 def _team_recipients(db: Session, conversation: Conversation, roles: tuple[StaffRole, ...]) -> list[uuid.UUID]:
@@ -436,7 +552,15 @@ class SendResult:
     escalation_cleared: bool
 
 
-def send_message(db: Session, conversation_id: uuid.UUID, body: str, user: User) -> SendResult:
+def send_message(
+    db: Session,
+    conversation_id: uuid.UUID,
+    body: str,
+    user: User,
+    attach: Callable[[Message, Conversation, Patient], None] | None = None,
+) -> SendResult:
+    """`attach` adds the message's attachment in the same transaction (messages/attachments.py):
+    the message, its file and the notifications commit together or not at all."""
     caller = _caller(db, user)
     row = _visible_row(db, conversation_id, user, caller)
     conversation: Conversation = _locked(db, row[0])
@@ -472,6 +596,8 @@ def send_message(db: Session, conversation_id: uuid.UUID, body: str, user: User)
         conversation.needs_doctor_review = False
         escalation_cleared = True
     db.flush()
+    if attach is not None:
+        attach(message, conversation, patient)
     recipients = _team_recipients(db, conversation, _REPLY_ROLES) if from_patient else [patient.user_id]
     for recipient_user_id in recipients:
         if recipient_user_id == user.id:
@@ -487,6 +613,7 @@ def send_message(db: Session, conversation_id: uuid.UUID, body: str, user: User)
             # A burst of messages leaves one unread notification per conversation.
             coalesce_unread=True,
         )
+    _announce(db, conversation, patient.user_id, f"message:{message.id}")
     # Message, status, activity timestamp and notifications commit together or not at all.
     db.commit()
     db.refresh(message)
@@ -590,5 +717,8 @@ def mark_conversation_read(db: Session, conversation_id: uuid.UUID, user: User) 
         .values(read_at=datetime.now(UTC))
         .returning(Message.id)
     ).all()
+    if updated:
+        # Read receipts: the other side's open views refresh (same transaction as the change).
+        _announce(db, conversation, patient_user_id, f"read:{conversation.id}:{updated[0][0]}")
     db.commit()
     return len(updated)

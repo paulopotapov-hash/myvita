@@ -38,6 +38,7 @@ from app.core.request_context import (
 from app.models import AuditAction, AuditResult
 from app.modules.appointment_requests.router import router as appointment_requests_router
 from app.modules.appointments.router import router as appointments_router
+from app.modules.audit_events.router import router as audit_events_router
 from app.modules.auth.router import router as auth_router
 from app.modules.clinical_history.router import router as clinical_history_router
 from app.modules.clinical_results.router import router as clinical_results_router
@@ -45,6 +46,7 @@ from app.modules.clinics.router import router as clinics_router
 from app.modules.consents.router import router as consents_router
 from app.modules.documents.router import router as documents_router
 from app.modules.documents.storage import LocalDocumentStorage
+from app.modules.events.router import router as events_router
 from app.modules.invitations.router import router as invitations_router
 from app.modules.medical_records.router import router as medical_records_router
 from app.modules.medications.router import router as medications_router
@@ -53,6 +55,7 @@ from app.modules.notifications.router import router as notifications_router
 from app.modules.patient_photos.images import MAX_BYTES as PHOTO_MAX_BYTES
 from app.modules.patient_photos.images import TOO_LARGE as PHOTO_TOO_LARGE
 from app.modules.patient_photos.router import router as patient_photos_router
+from app.modules.staff_photos.router import router as staff_photos_router
 from app.modules.patients.router import router as patients_router
 from app.modules.scheduling.router import router as scheduling_router
 from app.modules.staff.router import router as staff_router
@@ -213,8 +216,8 @@ async def observability(request: Request, call_next: Callable[[Request], Awaitab
                 and request.url.path.startswith("/api/v1/patients/")
                 and request.url.path.endswith("/documents")
             )
-            # Profile photos (POST /api/v1/patient-photos): up to 5 MB plus form overhead.
-            is_photo_upload = request.method == "POST" and request.url.path == "/api/v1/patient-photos"
+            # Profile photos (POST /api/v1/patient-photos and /api/v1/staff-photos): up to 5 MB plus form overhead.
+            is_photo_upload = request.method == "POST" and request.url.path in ("/api/v1/patient-photos", "/api/v1/staff-photos")
             body_limit = (
                 settings.DOCUMENT_MAX_UPLOAD_BYTES + 1_048_576
                 if is_document_upload
@@ -316,6 +319,12 @@ def _document_storage_writable() -> bool:
 
 
 app.include_router(auth_router, prefix="/api/v1/auth", tags=["auth"])
+if settings.LOCAL_DEMO_MODE:
+    # This module is excluded from production container builds.  The flag
+    # itself is rejected unless this is an isolated local development DB.
+    from dev_only.demo import router as demo_router
+
+    app.include_router(demo_router, prefix="/api/v1/auth/demo", tags=["local-demo"])
 app.include_router(clinics_router, prefix="/api/v1/clinics", tags=["clinics"])
 app.include_router(patients_router, prefix="/api/v1/patients", tags=["patients"], dependencies=[Depends(module_limit("patients"))])
 app.include_router(staff_router, prefix="/api/v1/staff", tags=["staff"], dependencies=[Depends(module_limit("staff"))])
@@ -337,5 +346,15 @@ app.include_router(
     tags=["patient-photos"],
     dependencies=[Depends(module_limit("patient_photos"))],
 )
+app.include_router(
+    staff_photos_router,
+    prefix="/api/v1/staff-photos",
+    tags=["staff-photos"],
+    dependencies=[Depends(module_limit("staff_photos"))],
+)
 app.include_router(invitations_router, prefix="/api/v1/invitations", tags=["invitations"])
 app.include_router(notifications_router, prefix="/api/v1/notifications", tags=["notifications"], dependencies=[Depends(module_limit("notifications"))])
+# Live change events (transactional outbox): same generous limit as the notification badges.
+# Audit trail for the clinic administrator (read-only; reading is audited too).
+app.include_router(audit_events_router, prefix="/api/v1/audit-events", tags=["audit"], dependencies=[Depends(module_limit("users"))])
+app.include_router(events_router, prefix="/api/v1/events", tags=["events"], dependencies=[Depends(module_limit("notifications"))])

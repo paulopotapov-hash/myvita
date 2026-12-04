@@ -13,6 +13,7 @@ from app.models import (
     Clinic,
     Specialty,
     Staff,
+    StaffPhoto,
     User,
 )
 from app.models.scheduling import ClinicBookingSettings
@@ -28,11 +29,22 @@ def patient_views(db: Session, appointments: list[Appointment]) -> list[Appointm
     type_ids = {appointment.appointment_type_id for appointment in appointments if appointment.appointment_type_id}
     clinic_ids = {appointment.clinic_id for appointment in appointments}
     names: dict[uuid.UUID, str] = {}
+    # The professional's own specialty label: shown for appointments without a type.
+    staff_specialties: dict[uuid.UUID, str | None] = {}
+    # The professional's profile photo (opaque id, as in conversations; the image endpoint
+    # checks the clinic on every load).
+    photos: dict[uuid.UUID, uuid.UUID] = {}
     if staff_ids:
-        names = {
-            staff_id: name
-            for staff_id, name in db.query(Staff.id, User.full_name).join(User, User.id == Staff.user_id).filter(Staff.id.in_(staff_ids))
-        }
+        for staff_id, name, specialty_label, photo_id in (
+            db.query(Staff.id, User.full_name, Staff.specialty, StaffPhoto.id)
+            .join(User, User.id == Staff.user_id)
+            .outerjoin(StaffPhoto, StaffPhoto.user_id == Staff.user_id)
+            .filter(Staff.id.in_(staff_ids))
+        ):
+            names[staff_id] = name
+            staff_specialties[staff_id] = specialty_label.strip() if specialty_label and specialty_label.strip() else None
+            if photo_id is not None:
+                photos[staff_id] = photo_id
     types: dict[uuid.UUID, tuple[str, str | None, BookingMode]] = {}
     if type_ids:
         types = {
@@ -74,7 +86,8 @@ def patient_views(db: Session, appointments: list[Appointment]) -> list[Appointm
                 # A patient always reads the reason of their own appointment.
                 reason=appointment.reason,
                 appointment_type=type_name,
-                specialty=specialty,
+                specialty=specialty or staff_specialties.get(appointment.staff_id),
+                staff_photo_id=photos.get(appointment.staff_id),
                 location=addresses.get(appointment.clinic_id),
                 # The same rule the server applies (app/modules/scheduling/changes.py).
                 can_change=change_until is not None and now < change_until,

@@ -118,6 +118,7 @@ MODULE_LIMITS: dict[str, ModuleLimits] = {
         # Profile photo uploads (per user): a few retries, never a stream of images.
         ModuleLimits("patient_photos", special={("POST", "/patient-photos"): "5/hour;20/day"}),
         ModuleLimits("scheduling"),
+        ModuleLimits("staff_photos", special={("POST", "/staff-photos"): "5/hour;20/day"}),
         ModuleLimits("staff"),
         ModuleLimits("users"),
         ModuleLimits("waitlist"),

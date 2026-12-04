@@ -118,7 +118,7 @@ describe('patient conversation list', () => {
     const unread = await screen.findByRole('link', { name: /Rui Costa/ })
     expect(unread).toHaveTextContent('RC')
     expect(unread).toHaveTextContent('09:05')
-    expect(within(unread).getByText('3 mensagens novas')).toHaveClass('font-semibold')
+    expect(within(unread).getByText('3 mensagens novas')).toHaveClass('font-medium')
     const read = screen.getByRole('link', { name: /Marta Lima/ })
     expect(read).toHaveTextContent('Ontem')
     expect(read).not.toHaveTextContent('mensagens novas')

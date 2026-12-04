@@ -19,3 +19,9 @@ export interface PatientPhotoStaff {
   pending: PhotoRef | null
   can_review: boolean
 }
+
+/** A professional's own photo (doctor, nurse, reception, clinic admin): no approval step. */
+export interface MyStaffPhoto {
+  photo: PhotoRef | null
+  requirements: string[]
+}

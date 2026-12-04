@@ -25,6 +25,7 @@ PATIENT_VIEW_KEYS = {
     "summary",
     "result_date",
     "document_id",
+    "document_is_image",
     "author_name",
     "released_at",
     "corrects_result_id",
@@ -66,12 +67,15 @@ def _notifications_for(client: TestClient, user_id: str) -> list[Notification]:
         return rows
 
 
-def _upload_document(client: TestClient, tenant: Tenant, patient_id: str) -> str:
+def _upload_document(client: TestClient, tenant: Tenant, patient_id: str, *, image: bool = False) -> str:
+    file = ("rx.jpg", b"\xff\xd8\xff\xe0 radiograph", "image/jpeg") if image else (
+        "lab.pdf", b"%PDF-1.7\nlab report", "application/pdf"
+    )
     response = client.post(
         f"/api/v1/patients/{patient_id}/documents",
         headers=tenant.act(client, "doctor"),
         data={"title": "Relatório do laboratório"},
-        files={"file": ("lab.pdf", b"%PDF-1.7\nlab report", "application/pdf")},
+        files={"file": file},
     )
     assert response.status_code == 201, response.text
     return response.json()["id"]
@@ -309,6 +313,23 @@ def test_result_can_reference_a_document_of_the_same_patient(client: TestClient,
     assert client.get(f"/api/v1/documents/{document_id}/download").status_code == 200
     tenant.act(client, "other_patient")
     assert client.get(f"/api/v1/documents/{document_id}/download").status_code == 404
+
+
+def test_result_says_whether_its_document_is_a_picture(client: TestClient, tenant: Tenant):
+    """Clients show a linked PNG/JPEG (an X-ray) as a picture, never a PDF."""
+    flags = {}
+    for image in (False, True):
+        document_id = _upload_document(client, tenant, tenant.patient_id, image=image)
+        created = _create(client, tenant, category="imaging", document_id=document_id)
+        assert created.status_code == 201, created.text
+        assert created.json()["document_is_image"] is image
+        client.post(f"/api/v1/results/{created.json()['id']}/release", headers=tenant.act(client, "doctor"))
+        flags[created.json()["id"]] = image
+    no_document = _create(client, tenant)
+    assert no_document.json()["document_is_image"] is False
+    tenant.act(client, "patient")
+    for result_id, image in flags.items():
+        assert client.get(f"/api/v1/results/{result_id}").json()["document_is_image"] is image
 
 
 def test_listing_is_paginated_newest_clinical_date_first(client: TestClient, tenant: Tenant):

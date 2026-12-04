@@ -26,7 +26,7 @@ export function MfaEnrolment({ onDone }: { onDone: () => void }) {
           Autenticação de dois fatores ativa. Guarda estes códigos de recuperação num local seguro: cada um
           funciona uma única vez se perderes o dispositivo, e não voltam a ser mostrados.
         </p>
-        <ul aria-label="Códigos de recuperação" className="grid grid-cols-2 gap-2 rounded-md bg-slate-50 p-3 font-mono text-sm">
+        <ul aria-label="Códigos de recuperação" className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-3 font-mono text-sm">
           {enable.data.recovery_codes.map((recovery) => (
             <li key={recovery}>{recovery}</li>
           ))}
@@ -73,7 +73,7 @@ export function MfaEnrolment({ onDone }: { onDone: () => void }) {
       <p className="text-sm text-slate-700">
         Na aplicação autenticadora, adiciona uma conta com esta chave (ou abre a ligação neste dispositivo):
       </p>
-      <p aria-label="Chave secreta" className="break-all rounded-md bg-slate-50 p-3 font-mono text-sm tracking-wider">
+      <p aria-label="Chave secreta" className="break-all rounded-lg bg-slate-50 p-3 font-mono text-sm tracking-wider">
         {setup.data.secret}
       </p>
       <a href={setup.data.otpauth_uri} className="text-sm font-medium text-teal-700 underline">
