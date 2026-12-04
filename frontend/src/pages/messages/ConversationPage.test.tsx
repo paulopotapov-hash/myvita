@@ -165,11 +165,12 @@ describe('ConversationPage', () => {
     const { calls } = fakeBackend({ currentUserId: PATIENT_USER.id })
     renderAt('/patient/mensagens/conv-1', routes)
     const textbox = await screen.findByLabelText('Mensagem')
-    // With nothing (or only spaces) typed there is no send button: the round button records.
-    expect(screen.queryByRole('button', { name: 'Enviar' })).not.toBeInTheDocument()
+    // Send and the microphone are both always there; send waits for something to send.
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Gravar mensagem de voz' })).toBeEnabled()
     await userEvent.type(textbox, '   ')
-    expect(screen.queryByRole('button', { name: 'Enviar' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Gravar mensagem de voz' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Gravar mensagem de voz' })).toBeEnabled()
     await userEvent.type(textbox, '{Control>}{Enter}{/Control}')
     expect(await screen.findByRole('alert')).toHaveTextContent('Escreva uma mensagem antes de enviar.')
     expect(calls.some((call) => call.method === 'POST')).toBe(false)

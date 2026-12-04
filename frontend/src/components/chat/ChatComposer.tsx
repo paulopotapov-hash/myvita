@@ -14,8 +14,8 @@ const MAX_HEIGHT = 160 // about five lines, then the field scrolls
 
 /**
  * Composer fixed at the bottom of the conversation: "+" to attach (photo, file, camera or a
- * record document), a growing text field, and a round button that sends, or records a
- * voice note when there is nothing to send yet (WhatsApp style).
+ * record document), a growing text field, a microphone that records a voice note (it explains
+ * itself if the device cannot) and the send button, both always visible.
  *
  * `enterToSend` (Hyperspace): Enter sends, Shift+Enter adds a line. Otherwise (MyChart,
  * often on a phone keyboard) Enter adds a line and Ctrl/Cmd+Enter sends. `embedded`
@@ -90,8 +90,6 @@ export function ChatComposer({ conversationId, enterToSend = false, embedded = f
   const error = validationError
     ?? (voice.state.status === 'error' ? voice.state.message : null)
     ?? (failure ? (refused ? (failure as ApiError).detail ?? INACTIVE_CONVERSATION_MESSAGE : toUserMessage(failure)) : null)
-  // Nothing to send yet: the round button records (it explains itself if the device cannot).
-  const showMic = !trimmed && !pending
   const nearLimit = body.length > MESSAGE_MAX_LENGTH - 500
 
   return (
@@ -162,27 +160,24 @@ export function ChatComposer({ conversationId, enterToSend = false, embedded = f
           aria-describedby={[error ? 'message-body-error' : '', nearLimit ? 'message-body-count' : '', enterToSend ? 'message-body-hint' : ''].filter(Boolean).join(' ') || undefined}
           className="min-h-11 flex-1 resize-none rounded-3xl bg-white px-4 py-2.5 text-base text-slate-900 shadow-[0_1px_0.5px_rgba(11,20,26,0.08)] outline-none placeholder:text-slate-400 focus:ring-2 focus:ring-teal-600/30"
         />
-        {showMic ? (
-          <button
-            type="button"
-            aria-label="Gravar mensagem de voz"
-            onClick={() => { setValidationError(null); void voice.start() }}
-            disabled={busy}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-teal-600 text-white shadow-sm hover:bg-slate-900 disabled:bg-slate-300"
-          >
-            <Icon name="mic" className="h-5 w-5" />
-          </button>
-        ) : (
-          <button
-            type="submit"
-            aria-label="Enviar"
-            disabled={(!trimmed && !pending) || busy}
-            aria-busy={busy}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-teal-600 text-white shadow-sm hover:bg-slate-900 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none"
-          >
-            <Icon name="send" className="h-5 w-5" />
-          </button>
-        )}
+        <button
+          type="button"
+          aria-label="Gravar mensagem de voz"
+          onClick={() => { setValidationError(null); void voice.start() }}
+          disabled={busy}
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-600 hover:bg-slate-200 hover:text-slate-900 disabled:opacity-50"
+        >
+          <Icon name="mic" className="h-5 w-5" />
+        </button>
+        <button
+          type="submit"
+          aria-label="Enviar"
+          disabled={(!trimmed && !pending) || busy}
+          aria-busy={busy}
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-teal-600 text-white shadow-sm hover:bg-slate-900 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none"
+        >
+          <Icon name="send" className="h-5 w-5" />
+        </button>
       </div>
       )}
       {nearLimit && (
