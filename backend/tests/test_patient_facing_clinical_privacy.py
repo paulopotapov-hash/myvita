@@ -13,6 +13,7 @@ from tests.clinical_support import Tenant, book, grant, make_tenant, prescribe
 
 PATIENT_MEDICATION_KEYS = {
     "view",
+    "prescribed_by",  # the prescriber's display name, never a staff identifier
     "id",
     "name",
     "dosage",

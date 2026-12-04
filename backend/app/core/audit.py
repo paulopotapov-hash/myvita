@@ -99,7 +99,7 @@ ALLOWED_METADATA_KEYS: frozenset[str] = frozenset(
         "category",  # clinical history category code (condition, allergy, ...), never the entry's content
         "new_appointment_id",  # UUID of the appointment a reschedule created (scheduling step 5)
         "reschedule_of_id",  # UUID of the appointment a request asks to move (scheduling step 5)
-        "format",  # how a clinical result was viewed: "report" (in the app) or "pdf" (downloaded)
+        "format",  # how a result or document was opened: "report"/"view" (in the app) or "pdf"/"download"
         "report_of_id",  # UUID of the result whose report was opened (the report shows its requisition)
     }
 )

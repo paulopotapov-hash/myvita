@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Button } from './Button'
 import { FormDrawer, SectionHeader } from './FormDrawer'
-import { RowMenu } from './RowMenu'
+import { DocumentViewer } from './DocumentViewer'
+import { Icon } from './Icon'
 import { EmptyState } from './EmptyState'
 import { ErrorState } from './ErrorState'
 import { LoadingSpinner } from './LoadingSpinner'
@@ -54,6 +55,9 @@ export function DocumentsSection({ patientId, canManage, patientName }: Props) {
   const linkedId = searchParams.get('document')
   const linkedRow = useRef<HTMLLIElement>(null)
   const linkedVisible = Boolean(linkedId && documents.data?.items.some((item) => item.id === linkedId))
+  // The open document: the deep-linked one until the user picks another (or closes it).
+  const [chosenId, setOpenId] = useState<string | null | undefined>(undefined)
+  const openId = chosenId === undefined ? linkedId : chosenId
 
   useEffect(() => {
     if (!linkedVisible || !linkedRow.current) return
@@ -178,23 +182,34 @@ export function DocumentsSection({ patientId, canManage, patientName }: Props) {
           {documents.data.items.map((document) => {
             const downloading = download.isPending && download.variables?.documentId === document.id
             const linked = document.id === linkedId
+            const isOpen = document.id === openId
             return (
               <li
                 key={document.id}
                 ref={linked ? linkedRow : undefined}
                 tabIndex={linked ? -1 : undefined}
                 aria-current={linked ? 'true' : undefined}
-                className={`flex flex-col gap-3 py-4 outline-none sm:flex-row sm:items-center sm:justify-between ${linked ? '-mx-3 rounded-lg bg-teal-50 px-3 ring-2 ring-teal-600' : ''}`}
+                className={`flex flex-col gap-3 py-3 outline-none ${linked && !isOpen ? '-mx-3 rounded-lg bg-teal-50 px-3 ring-2 ring-teal-600' : ''}`}
               >
-                <div className="min-w-0">
-                  <p className="truncate font-medium" title={document.title}>{document.title}</p>
-                  <p className="truncate text-sm text-slate-600" title={document.original_filename}>{document.original_filename}</p>
-                  <p className="text-sm text-slate-500">
-                    {fileTypeLabel(document.content_type)} · {formatFileSize(document.file_size)} · {formatDateTime(document.created_at)}
-                  </p>
-                  <p className="text-xs text-slate-500">Carregado por {document.uploaded_by_name}</p>
-                </div>
-                <RowMenu label={`Ações: ${document.title}`}>
+                <div className="flex items-center gap-3">
+                  {/* The whole row opens the document here: no download needed to read it. */}
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => setOpenId(isOpen ? null : document.id)}
+                    className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-teal-700"
+                  >
+                    <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600">
+                      <Icon name={document.content_type.startsWith('image/') ? 'image' : 'file'} className="h-5 w-5" />
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate font-medium text-slate-900" title={document.title}>{document.title}</span>
+                      <span className="truncate text-xs text-slate-500" title={document.original_filename}>
+                        {fileTypeLabel(document.content_type)} · {formatFileSize(document.file_size)} · {formatDateTime(document.created_at)} · {document.uploaded_by_name}
+                      </span>
+                    </span>
+                    <Icon name="chevronDown" className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                  </button>
                   <Button
                     variant="secondary"
                     isLoading={downloading}
@@ -208,9 +223,11 @@ export function DocumentsSection({ patientId, canManage, patientName }: Props) {
                       )
                     }}
                   >
-                    Transferir
+                    <Icon name="download" className="h-4 w-4" />
+                    <span className="hidden sm:inline">Transferir</span>
                   </Button>
-                </RowMenu>
+                </div>
+                {isOpen && <DocumentViewer document={document} />}
               </li>
             )
           })}

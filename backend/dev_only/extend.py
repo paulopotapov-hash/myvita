@@ -25,6 +25,7 @@ import io
 import secrets
 import uuid
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -56,6 +57,7 @@ from app.models import (
     StaffRole,
     User,
     UserRole,
+    VitalSign,
 )
 from app.models.scheduling import CLINIC_TIME_ZONE
 from app.modules.documents.storage import LocalDocumentStorage
@@ -419,6 +421,43 @@ def extend_imaging(
     _assign(db, clinic, staff, ana, admin)
 
 
+# Ana's measurements over the last year (days ago, heart rate, systolic/diastolic, SpO2,
+# temperature, weight): steady, slightly better since the levothyroxine dose was adjusted.
+ANA_VITALS = (
+    (350, 84, 128, 82, 97, "36.7", "63.8"),
+    (300, 81, 126, 80, 98, "36.5", "63.5"),
+    (250, 86, 130, 84, 97, "37.1", "63.9"),
+    (200, 78, 124, 79, 98, "36.6", "63.1"),
+    (160, 76, 122, 78, 98, "36.4", "62.8"),
+    (120, 79, 121, 77, 99, "36.6", "62.5"),
+    (90, 74, 119, 76, 98, "36.5", "62.2"),
+    (60, 77, 120, 78, 98, "36.8", "62.0"),
+    (30, 72, 118, 75, 99, "36.6", "61.8"),
+    (4, 74, 117, 76, 98, "36.5", "61.6"),
+)
+ANA_HEIGHT_CM = 165
+
+
+def extend_vitals(db: Session, clinic: Clinic, now: datetime) -> int:
+    """Ana's vital signs, measured by her family doctor. Added once: returns how many."""
+    ana_user = db.scalars(select(User).where(User.email == "ana.ferreira@demo.example.com")).one()
+    ana = db.scalars(select(Patient).where(Patient.user_id == ana_user.id)).one()
+    if db.scalar(select(func.count()).select_from(VitalSign).where(VitalSign.patient_id == ana.id)):
+        return 0
+    doctor_user = db.scalars(select(User).where(User.email == GENERAL_PRACTICE.email)).one()
+    doctor = db.scalars(select(Staff).where(Staff.user_id == doctor_user.id)).one()
+    for index, (days, heart, systolic, diastolic, oxygen, temperature, weight) in enumerate(ANA_VITALS):
+        day = (now.astimezone(LISBON) - timedelta(days=days)).date()
+        db.add(VitalSign(
+            clinic_id=clinic.id, patient_id=ana.id, recorded_by_staff_id=doctor.id,
+            measured_at=_at(day, "09:30"), heart_rate=heart, systolic=systolic, diastolic=diastolic,
+            oxygen_saturation=oxygen, temperature=Decimal(temperature), weight_kg=Decimal(weight),
+            height_cm=ANA_HEIGHT_CM if index in (0, len(ANA_VITALS) - 1) else None,
+        ))
+    db.flush()
+    return len(ANA_VITALS)
+
+
 def main(now: datetime | None = None) -> None:
     if not settings.LOCAL_DEMO_MODE:
         raise RuntimeError("LOCAL_DEMO_MODE is required to extend demo data.")
@@ -427,16 +466,19 @@ def main(now: datetime | None = None) -> None:
         emails = set(db.scalars(select(User.email)).all())
         if len(clinics) != 1 or not is_demo_fixture(emails):
             raise RuntimeError("Demo database differs from the demo fixture; refusing to change it.")
-        if emails == ALL_EMAILS:
-            print("Base DEMO já estendida; dados preservados.")
-            return
         when = now or datetime.now(LISBON)
+        if emails == ALL_EMAILS:
+            added = extend_vitals(db, clinics[0], when)
+            db.commit()
+            print(f"Base DEMO já estendida; dados preservados{f' (+{added} medições de sinais vitais)' if added else ''}.")
+            return
         storage = LocalDocumentStorage(settings.DOCUMENT_STORAGE_DIR)
         keys: list[str] = []
         try:
             if emails == BASE_EMAILS:
                 extend(db, clinics[0], when)
             extend_imaging(db, clinics[0], when, storage, keys)
+            extend_vitals(db, clinics[0], when)
             db.commit()
         except Exception:
             db.rollback()

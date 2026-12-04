@@ -21,6 +21,7 @@ const h = vi.hoisted(() => ({
   history: [] as unknown[],
   historyMutate: vi.fn(),
   medicationCreate: vi.fn(),
+  vitals: [] as unknown[],
 }))
 
 vi.mock('../../hooks/useClinicalHistory', () => ({
@@ -37,6 +38,16 @@ vi.mock('../../hooks/useSession', () => ({
 
 vi.mock('../../hooks/useClinicData', () => ({
   useAppointments: () => ({ data: h.appointments, isLoading: false, isError: false, refetch: vi.fn() }),
+  usePatient: () => ({
+    data: { id: 'patient-1', full_name: 'Ana Silva', birth_date: '1991-04-12', identifiers: { nif: null, niss: null, national_health_number: '••••••789' } },
+  }),
+}))
+
+vi.mock('../../hooks/useOwnClinicName', () => ({ useOwnClinicName: () => 'Clínica Exemplo' }))
+
+vi.mock('../../hooks/useVitalSigns', () => ({
+  useVitalSigns: () => ({ data: h.vitals, isLoading: false, isError: false, refetch: vi.fn() }),
+  useRecordVitalSigns: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 
 vi.mock('../../hooks/useClinicalData', () => ({
@@ -108,6 +119,7 @@ beforeEach(() => {
   h.medications = []
   h.results = []
   h.history = []
+  h.vitals = []
   h.historyMutate.mockReset()
   h.medicationCreate.mockReset()
   vi.spyOn(window, 'confirm').mockReturnValue(true)
@@ -187,63 +199,66 @@ describe('A minha medicação', () => {
   })
 })
 
-describe('Resumo de saúde', () => {
-  it('summarises medication, allergies, the next appointment and results, then the history by category and the shared records', () => {
-    h.medications = [medication('m1', 'Paracetamol', 'active'), medication('m2', 'Amoxicilina', 'completed')]
-    h.appointments = [
-      { view: 'patient', id: 'a-past', staff_name: 'Dra. Rita Sousa', scheduled_at: '2020-01-01T10:00:00Z', duration_minutes: 30, status: 'scheduled', reason: null },
-      { view: 'patient', id: 'a-next', staff_name: 'Dra. Rita Sousa', scheduled_at: '2099-01-01T10:00:00Z', duration_minutes: 30, status: 'confirmed', reason: null },
-    ]
-    h.results = [{
-      view: 'patient', id: 'r1', category: 'laboratory', title: 'Hemograma', value: null, unit: null, reference_range: null, summary: null,
-      result_date: '2026-09-20', document_id: null, author_name: 'Dra. Rita Sousa', released_at: '2026-09-21T10:00:00Z',
-      corrects_result_id: null, superseded_by_result_id: null,
-    }]
-    h.history = [
-      { view: 'patient', id: 'a1', category: 'allergy', name: 'Penicilina', severity: 'severe', confirmed: true, can_edit: false, version: 1 },
-      { view: 'patient', id: 'c1', category: 'condition', name: 'Asma', condition_status: 'active', onset: '2010-03', confirmed: false, can_edit: true, version: 1 },
-    ]
-    renderAt(<HealthSummaryPage />, '/patient/saude')
-
-    expect(screen.getByRole('heading', { level: 1, name: 'Resumo de saúde' })).toBeInTheDocument()
-    const medicationCard = screen.getByRole('region', { name: 'Medicação atual' })
-    expect(within(medicationCard).getByText('Paracetamol')).toBeInTheDocument()
-    expect(medicationCard).not.toHaveTextContent('Amoxicilina')
-
-    const appointmentCard = screen.getByRole('region', { name: 'Próxima consulta' })
-    expect(within(appointmentCard).getByRole('link', { name: 'Ver detalhes' })).toHaveAttribute('href', '/patient/consultas/a-next')
-
-    const resultsCard = screen.getByRole('region', { name: 'Últimos resultados' })
-    expect(within(resultsCard).getByRole('link', { name: 'Hemograma' })).toHaveAttribute('href', '/patient/resultados?result=r1')
-
-    const allergyCard = screen.getByRole('region', { name: 'Alergias conhecidas' })
-    expect(allergyCard).toHaveTextContent('Penicilina · Grave')
-
-    // Below: every category, in order, with the medication between procedures and allergies.
-    const headings = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
-    expect(headings.slice(headings.indexOf('Doenças e problemas de saúde'))).toEqual([
-      'Doenças e problemas de saúde', 'Cirurgias e procedimentos', 'Medicação', 'Alergias', 'Vacinas', 'Outras notas', 'Registos clínicos',
-    ])
-    const conditions = screen.getByRole('region', { name: 'Doenças e problemas de saúde' })
-    expect(conditions).toHaveTextContent('Asma')
-    expect(conditions).toHaveTextContent('Início março 2010')
-    expect(conditions).toHaveTextContent('Declarado pelo paciente')
-    expect(within(conditions).getByRole('button', { name: 'Editar' })).toBeInTheDocument()
-    const allergies = screen.getByRole('region', { name: 'Alergias' })
-    expect(within(allergies).queryByText('Declarado pelo paciente')).not.toBeInTheDocument()
-    expect(within(allergies).queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Confirmar' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Ocultar ao paciente' })).not.toBeInTheDocument()
-
-    expect(screen.getByRole('heading', { name: 'Registos clínicos' })).toBeInTheDocument()
-    expect(h.requested).toContain('records:patient-1')
-    expect(screen.queryByLabelText('Título do registo')).not.toBeInTheDocument()
+describe('Ficha clínica', () => {
+  const vital = (id: string, day: string, heart: number, extra: Record<string, number | null> = {}) => ({
+    id, measured_at: `${day}T09:30:00Z`, heart_rate: heart, systolic: null, diastolic: null, oxygen_saturation: null,
+    temperature: null, weight_kg: null, height_cm: null, recorded_by: 'Dr. Miguel Santos', ...extra,
   })
 
-  it('says so when there is nothing to summarise', () => {
+  it('shows the record as one sheet: identification, vital signs, problems, allergies, prescriptions, vaccines', () => {
+    h.medications = [
+      { ...medication('m1', 'Levotiroxina', 'active'), dosage: '75 mcg', frequency: '1 vez por dia', prescribed_by: 'Dr. Miguel Santos' },
+      medication('m2', 'Amoxicilina', 'completed'),
+    ]
+    h.history = [
+      { view: 'patient', id: 'a1', category: 'allergy', name: 'Penicilina', severity: 'severe', reaction: 'Urticária', confirmed: true, can_edit: false, version: 1 },
+      { view: 'patient', id: 'c1', category: 'condition', name: 'Asma', condition_status: 'active', onset: '2010-03', confirmed: false, can_edit: true, version: 1 },
+      { view: 'patient', id: 'i1', category: 'immunization', name: 'Tétano', occurred: '2021-06-02', confirmed: true, can_edit: false, version: 1 },
+    ]
+    h.vitals = [
+      vital('v2', '2026-11-30', 74, { systolic: 117, diastolic: 76, weight_kg: 61.6, height_cm: 165, temperature: 36.5 }),
+      vital('v1', '2026-10-30', 82),
+    ]
     renderAt(<HealthSummaryPage />, '/patient/saude')
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Ficha clínica' })).toBeInTheDocument()
+    const sheet = screen.getByRole('article', { name: 'Ficha clínica' })
+    expect(sheet).toHaveTextContent('Ana Silva')
+    expect(sheet).toHaveTextContent('12/04/1991')
+    expect(sheet).toHaveTextContent('N.º de utente••••••789')
+    expect(sheet).toHaveTextContent('Clínica Exemplo')
+
+    const vitals = within(sheet).getByRole('region', { name: 'Sinais vitais' })
+    expect(within(vitals).getByRole('figure')).toHaveTextContent('74 bpm')
+    expect(vitals).toHaveTextContent('82, 74 bpm, da mais antiga para a mais recente')
+    expect(vitals).toHaveTextContent('117/76 mmHg')
+    expect(vitals).toHaveTextContent('36,5 °C')
+    expect(vitals).toHaveTextContent('IMC 22,6')
+
+    const problems = within(sheet).getByRole('region', { name: 'Problemas de saúde' })
+    expect(problems).toHaveTextContent('AsmaAtivaDeclarado')
+    expect(problems).toHaveTextContent('Desde março 2010')
+    expect(within(sheet).getByRole('region', { name: 'Alergias' })).toHaveTextContent('PenicilinaGraveUrticária')
+    expect(within(sheet).getByRole('region', { name: 'Vacinas' })).toHaveTextContent('Tétano')
+
+    const prescriptions = within(sheet).getByRole('region', { name: 'Medicação e prescrições' })
+    const current = within(prescriptions).getByRole('table', { name: 'Medicação atual' })
+    expect(within(current).getByRole('row', { name: /Levotiroxina/ })).toHaveTextContent('75 mcg1 vez por dia01/09/2026Dr. Miguel Santos')
+    expect(current).not.toHaveTextContent('Amoxicilina')
+    expect(prescriptions).toHaveTextContent('Medicação anterior (1)')
+
+    // Declaring or correcting is one step away, not repeated on the sheet; shared notes stay below.
+    expect(screen.getByText('Declarar ou corrigir informação')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Confirmar' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Registar medição' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Registos clínicos' })).toBeInTheDocument()
+    expect(h.requested).toContain('records:patient-1')
+  })
+
+  it('says so when there is nothing recorded', () => {
+    renderAt(<HealthSummaryPage />, '/patient/saude')
+    expect(screen.getByText('Ainda não há medições registadas.')).toBeInTheDocument()
     expect(screen.getByText('Sem medicação ativa.')).toBeInTheDocument()
-    expect(screen.getByText('Sem consultas marcadas.')).toBeInTheDocument()
-    expect(screen.getByText('Sem resultados disponíveis.')).toBeInTheDocument()
+    expect(screen.getByText('Sem alergias conhecidas.')).toBeInTheDocument()
   })
 })

@@ -9,6 +9,7 @@ from app.core.database import get_db
 from app.core.partial_dates import format_partial_date
 from app.core.security import get_current_user
 from app.models import AuditAction, Medication, MedicationStatus, User, UserRole
+from app.modules.clinical_results.service import _staff_names as staff_names
 from app.modules.medications import service
 from app.modules.medications.schemas import (
     MedicationConfirmRequest,
@@ -26,7 +27,7 @@ router = APIRouter()
 View = MedicationPublic | MedicationPatientView
 
 
-def _for_audience(medication: Medication, user: User) -> View:
+def _for_audience(medication: Medication, user: User, names: dict[uuid.UUID, str]) -> View:
     """Explicit per-audience schemas, built field by field: patients never receive internal
     clinic or staff identifiers, nor anything about hiding (hidden medication is never sent)."""
     common = {
@@ -40,6 +41,8 @@ def _for_audience(medication: Medication, user: User) -> View:
         "start_date": format_partial_date(medication.start_date, medication.start_precision),
         "end_date": medication.end_date,
         "origin": medication.origin,
+        # A prescription names who prescribed it (a name, never a staff identifier).
+        "prescribed_by": names.get(medication.prescribed_by_staff_id) if medication.prescribed_by_staff_id else None,
         "confirmed": medication.confirmed_at is not None,
         "created_at": medication.created_at,
         "updated_at": medication.updated_at,
@@ -57,6 +60,10 @@ def _for_audience(medication: Medication, user: User) -> View:
         hidden_at=medication.hidden_at,
         hidden_reason=medication.hidden_reason,
     )
+
+
+def _names_of(db: Session, medication: Medication) -> dict[uuid.UUID, str]:
+    return staff_names(db, {medication.prescribed_by_staff_id}) if medication.prescribed_by_staff_id else {}
 
 
 def _audit(request: Request, user: User, action: AuditAction, medication: Medication) -> None:
@@ -95,7 +102,8 @@ def list_for_patient(
     record_access(
         request, user, AuditAction.MEDICATION_VIEWED, "medication_list", patient_id, metadata={"count": len(medications)}
     )
-    return [_for_audience(medication, user) for medication in medications]
+    names = staff_names(db, {item.prescribed_by_staff_id for item in medications if item.prescribed_by_staff_id})
+    return [_for_audience(medication, user, names) for medication in medications]
 
 
 @router.post("/patients/{patient_id}/medications", response_model=MedicationOut, status_code=201)
@@ -112,7 +120,7 @@ def create(
         _audit_and_raise(request, user, patient_id, exc)
     action = AuditAction.MEDICATION_DECLARED if user.role == UserRole.PATIENT else AuditAction.MEDICATION_CREATED
     _audit(request, user, action, medication)
-    return _for_audience(medication, user)
+    return _for_audience(medication, user, _names_of(db, medication))
 
 
 @router.get("/medications/{medication_id}", response_model=MedicationOut)
@@ -127,7 +135,7 @@ def detail(
     except HTTPException as exc:
         _audit_and_raise(request, user, medication_id, exc)
     _audit(request, user, AuditAction.MEDICATION_VIEWED, medication)
-    return _for_audience(medication, user)
+    return _for_audience(medication, user, _names_of(db, medication))
 
 
 @router.patch("/medications/{medication_id}", response_model=MedicationOut)
@@ -148,7 +156,7 @@ def update(
         else AuditAction.MEDICATION_UPDATED
     )
     _audit(request, user, action, medication)
-    return _for_audience(medication, user)
+    return _for_audience(medication, user, _names_of(db, medication))
 
 
 @router.post("/medications/{medication_id}/deactivate", response_model=MedicationOut)
@@ -164,7 +172,7 @@ def deactivate(
     except HTTPException as exc:
         _audit_and_raise(request, user, medication_id, exc)
     _audit(request, user, AuditAction.MEDICATION_DEACTIVATED, medication)
-    return _for_audience(medication, user)
+    return _for_audience(medication, user, _names_of(db, medication))
 
 
 @router.post("/medications/{medication_id}/confirm", response_model=MedicationOut)
@@ -180,7 +188,7 @@ def confirm(
     except HTTPException as exc:
         _audit_and_raise(request, user, medication_id, exc)
     _audit(request, user, AuditAction.MEDICATION_CONFIRMED, medication)
-    return _for_audience(medication, user)
+    return _for_audience(medication, user, _names_of(db, medication))
 
 
 @router.post("/medications/{medication_id}/hide", response_model=MedicationOut)
@@ -196,7 +204,7 @@ def hide(
     except HTTPException as exc:
         _audit_and_raise(request, user, medication_id, exc)
     _audit(request, user, AuditAction.MEDICATION_HIDDEN, medication)
-    return _for_audience(medication, user)
+    return _for_audience(medication, user, _names_of(db, medication))
 
 
 @router.post("/medications/{medication_id}/show", response_model=MedicationOut)
@@ -211,7 +219,7 @@ def show(
     except HTTPException as exc:
         _audit_and_raise(request, user, medication_id, exc)
     _audit(request, user, AuditAction.MEDICATION_SHOWN, medication)
-    return _for_audience(medication, user)
+    return _for_audience(medication, user, _names_of(db, medication))
 
 
 @router.post("/medications/{medication_id}/delete", response_model=MedicationOut)
@@ -227,4 +235,4 @@ def delete(
     except HTTPException as exc:
         _audit_and_raise(request, user, medication_id, exc)
     _audit(request, user, AuditAction.MEDICATION_DELETED, medication)
-    return _for_audience(medication, user)
+    return _for_audience(medication, user, _names_of(db, medication))

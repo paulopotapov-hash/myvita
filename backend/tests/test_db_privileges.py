@@ -143,6 +143,8 @@ _NEW_TABLE_GRANTS = {
     "messages": ((True, True, False, False, False, False, False), {"read_at"}),
     # Files, photos and voice notes of a conversation: append-only, like the messages.
     "message_attachments": ((True, True, False, False, False, False, False), set()),
+    # Measurements are append-only: a wrong one is corrected by a new reading.
+    "vital_signs": ((True, True, False, False, False, False, False), set()),
     "invitations": ((True, True, False, False, False, False, False), {"status", "accepted_at"}),
     "appointment_requests": (
         (True, True, False, False, False, False, False),

@@ -54,14 +54,14 @@ def _clinic_id(user: User) -> uuid.UUID:
     return user.clinic_id
 
 
-def _audit(request: Request, user: User, action: AuditAction, document: Document) -> None:
+def _audit(request: Request, user: User, action: AuditAction, document: Document, **extra: str) -> None:
     audit_request(
         request,
         action=action,
         actor=user,
         resource_type="document",
         resource_id=document.id,
-        metadata={"patient_id": document.patient_id},
+        metadata={"patient_id": document.patient_id, **extra},
     )
 
 
@@ -167,6 +167,7 @@ def upload(
 def download(
     document_id: uuid.UUID,
     request: Request,
+    view: bool = Query(default=False, description="Shown in the app (inline) rather than saved as a file."),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> StreamingResponse:
@@ -182,13 +183,13 @@ def download(
         raise HTTPException(status_code=404, detail="Ficheiro não encontrado.") from None
     except OSError:
         raise HTTPException(status_code=503, detail="Não foi possível abrir o documento.") from None
-    _audit(request, user, AuditAction.DOCUMENT_DOWNLOADED, document)
+    _audit(request, user, AuditAction.DOCUMENT_DOWNLOADED, document, format="view" if view else "download")
     safe_name = quote(document.original_filename, safe="")
     return StreamingResponse(
         stream,
         media_type=document.content_type,
         headers={
-            "Content-Disposition": f"attachment; filename*=UTF-8''{safe_name}",
+            "Content-Disposition": f"{'inline' if view else 'attachment'}; filename*=UTF-8''{safe_name}",
             "X-Content-Type-Options": "nosniff",
             # Clinical files must not linger in browser or intermediary caches.
             "Cache-Control": "no-store",

@@ -1,39 +1,48 @@
+import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ErrorState } from '../../components/ErrorState'
 import { LoadingSpinner } from '../../components/LoadingSpinner'
 import { MedicalRecordsSection } from '../../components/MedicalRecordsSection'
 import { ClinicalHistorySection } from '../../components/clinicalHistory/ClinicalHistorySection'
-import { EntryBadges } from '../../components/clinicalHistory/EntryBadges'
-import { useAppointments } from '../../hooks/useClinicData'
+import { VitalSignsPanel } from '../../components/vitals/VitalSignsPanel'
+import { usePatient } from '../../hooks/useClinicData'
 import { useMedications } from '../../hooks/useClinicalData'
 import { useClinicalHistory } from '../../hooks/useClinicalHistory'
-import { useClinicalResults } from '../../hooks/useClinicalResults'
-import { nextAppointment } from '../../lib/appointments'
+import { useOwnClinicName } from '../../hooks/useOwnClinicName'
 import { SEVERITY_LABELS } from '../../lib/clinicalHistoryLabels'
-import { RESULT_CATEGORY_LABELS } from '../../lib/clinicalResultForm'
 import { toUserMessage } from '../../lib/errorMessages'
-import { formatDate, formatDateTime } from '../../lib/formatDate'
+import { formatDate } from '../../lib/formatDate'
 import { formatPartialDate } from '../../lib/partialDate'
+import type { AllergySeverity, ClinicalHistoryEntry, HistoryCategory, MedicationView } from '../../types/api'
 import { PatientSectionPage } from './PatientSectionPage'
 
-const LATEST_RESULTS = 3
+function ageToday(birth: string): number {
+  const [year, month, day] = birth.split('-').map(Number)
+  const now = new Date()
+  return now.getFullYear() - year - (now.getMonth() + 1 < month || (now.getMonth() + 1 === month && now.getDate() < day) ? 1 : 0)
+}
 
 /**
- * "Resumo de saúde": what matters now (current medication, allergies, next appointment,
- * latest results), then the clinical history by category, then the shared clinical records.
+ * "Ficha clínica": the patient's record as one sheet, the way a clinic prints it —
+ * identification, vital signs, health problems, allergies, prescriptions, vaccines and
+ * procedures. Below it: adding or correcting what the patient declares, and the
+ * clinical notes the care team shared.
  */
 export function HealthSummaryPage() {
   return (
-    <PatientSectionPage title="Resumo de saúde" intro="Um resumo da tua informação clínica nesta clínica.">
+    <PatientSectionPage title="Ficha clínica" intro="A tua informação clínica nesta clínica, como a equipa a regista." wide>
       {(patientId) => (
         <>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <CurrentMedication patientId={patientId} />
-            <Allergies patientId={patientId} />
-            <NextAppointment />
-            <LatestResults patientId={patientId} />
-          </div>
-          <ClinicalHistorySection patientId={patientId} mode="patient" medicationSlot={<MedicationCategory patientId={patientId} />} />
+          <RecordSheet patientId={patientId} />
+          <details className="group rounded-2xl bg-slate-50 p-5">
+            <summary className="cursor-pointer text-base font-semibold text-slate-900">
+              Declarar ou corrigir informação
+              <span className="block text-sm font-normal text-slate-500">Doenças, alergias, vacinas ou medicação que a equipa ainda não conhece.</span>
+            </summary>
+            <div className="mt-4">
+              <ClinicalHistorySection patientId={patientId} mode="patient" medicationSlot={<MedicationLink />} />
+            </div>
+          </details>
           <MedicalRecordsSection patientId={patientId} canWrite={false} />
         </>
       )}
@@ -41,140 +50,211 @@ export function HealthSummaryPage() {
   )
 }
 
-function Allergies({ patientId }: { patientId: string }) {
-  const history = useClinicalHistory(patientId)
-  const allergies = (history.data ?? []).filter((entry) => entry.category === 'allergy')
+function MedicationLink() {
   return (
-    <SummaryCard id="summary-allergies" title="Alergias conhecidas" link={{ to: '#history-allergy', label: 'Ver ou declarar alergias' }}>
-      {history.isLoading && <LoadingSpinner />}
-      {history.isError && <ErrorState message={toUserMessage(history.error)} onRetry={() => history.refetch()} />}
-      {history.data && allergies.length === 0 && <p className="text-slate-500">Sem alergias registadas.</p>}
-      {allergies.length > 0 && (
-        <ul className="flex flex-col gap-1">
-          {allergies.map((entry) => (
-            <li key={entry.id}>
-              <span className="font-medium">{entry.name}</span>
-              {entry.severity && <span className="text-slate-500"> · {SEVERITY_LABELS[entry.severity]}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
-    </SummaryCard>
+    <section aria-labelledby="history-medication" className="rounded-2xl bg-white p-5">
+      <h2 id="history-medication" className="text-base font-semibold text-slate-900">Medicação</h2>
+      <Link to="/patient/medicacao" className="text-sm font-medium text-teal-700 hover:underline">Declarar ou alterar medicação</Link>
+    </section>
   )
 }
 
-/** The medication category of the history: current and past, managed on "A minha medicação". */
-function MedicationCategory({ patientId }: { patientId: string }) {
+function RecordSheet({ patientId }: { patientId: string }) {
+  const patient = usePatient(patientId)
+  const clinicName = useOwnClinicName()
+  const history = useClinicalHistory(patientId)
+  const entries = history.data ?? []
+  const of = (category: HistoryCategory) => entries.filter((entry) => entry.category === category)
+  const birth = patient.data?.birth_date
+  const utente = patient.data?.identifiers.national_health_number
+
+  return (
+    <article
+      aria-label="Ficha clínica"
+      className="flex flex-col gap-7 rounded-2xl bg-white px-6 py-6 shadow-[0_1px_3px_rgba(15,23,42,0.08),0_8px_24px_rgba(15,23,42,0.06)] ring-1 ring-slate-200 sm:px-8"
+    >
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-teal-700 pb-4">
+        <div className="min-w-0">
+          <p className="text-xs font-bold uppercase tracking-wide text-teal-700">Ficha clínica</p>
+          <p className="truncate text-2xl font-bold text-slate-900">{patient.data?.full_name ?? '…'}</p>
+          <dl className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-600">
+            {birth && (
+              <div className="flex gap-1"><dt>Data de nascimento</dt><dd className="font-semibold text-slate-900">{formatDate(birth)} ({ageToday(birth)} anos)</dd></div>
+            )}
+            {utente && <div className="flex gap-1"><dt>N.º de utente</dt><dd className="font-semibold tabular-nums text-slate-900">{utente}</dd></div>}
+          </dl>
+        </div>
+        {clinicName && <p className="text-right text-sm font-semibold text-slate-700">{clinicName}</p>}
+      </header>
+
+      <VitalSignsPanel patientId={patientId} />
+
+      {history.isLoading && <LoadingSpinner label="A carregar a ficha…" />}
+      {history.isError && <ErrorState message={toUserMessage(history.error)} onRetry={() => history.refetch()} />}
+      {history.data && (
+        <div className="grid gap-7 md:grid-cols-2">
+          <Block id="record-problems" title="Problemas de saúde" empty="Sem problemas de saúde registados." entries={of('condition')}>
+            {(entry) => (
+              <>
+                <Line name={entry.name} tag={entry.condition_status === 'active' ? <Tag tone="amber">Ativa</Tag> : <Tag tone="slate">Resolvida</Tag>} entry={entry} />
+                <Detail>
+                  {[entry.onset && `Desde ${formatPartialDate(entry.onset)}`, entry.resolved && `resolvida em ${formatPartialDate(entry.resolved)}`].filter(Boolean).join(', ')}
+                </Detail>
+              </>
+            )}
+          </Block>
+          <Block id="record-allergies" title="Alergias" empty="Sem alergias conhecidas." entries={of('allergy')}>
+            {(entry) => (
+              <>
+                <Line name={entry.name} tag={entry.severity && <SeverityTag severity={entry.severity} />} entry={entry} />
+                <Detail>{entry.reaction}</Detail>
+              </>
+            )}
+          </Block>
+        </div>
+      )}
+
+      <Prescriptions patientId={patientId} />
+
+      {history.data && (
+        <div className="grid gap-7 md:grid-cols-2">
+          <Block id="record-vaccines" title="Vacinas" empty="Sem vacinas registadas." entries={of('immunization')}>
+            {(entry) => (
+              <>
+                <Line name={entry.name} entry={entry} />
+                <Detail>{formatPartialDate(entry.occurred)}</Detail>
+              </>
+            )}
+          </Block>
+          <Block id="record-procedures" title="Cirurgias e procedimentos" empty="Sem cirurgias ou procedimentos registados." entries={of('procedure')}>
+            {(entry) => (
+              <>
+                <Line name={entry.name} entry={entry} />
+                <Detail>{[formatPartialDate(entry.occurred), entry.location].filter(Boolean).join(' · ')}</Detail>
+              </>
+            )}
+          </Block>
+        </div>
+      )}
+
+      <footer className="border-t border-slate-200 pt-3 text-xs text-slate-500">
+        Informação registada pela equipa clínica{clinicName ? ` de ${clinicName}` : ''}. O que declaraste e ainda não foi confirmado aparece como «Declarado».
+      </footer>
+    </article>
+  )
+}
+
+function Block({ id, title, empty, entries, children }: {
+  id: string
+  title: string
+  empty: string
+  entries: ClinicalHistoryEntry[]
+  children: (entry: ClinicalHistoryEntry) => ReactNode
+}) {
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-2">
+      <h2 id={id} className="border-b border-slate-200 pb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">{title}</h2>
+      {entries.length === 0 ? (
+        <p className="text-sm text-slate-500">{empty}</p>
+      ) : (
+        <ul className="flex flex-col gap-2.5">
+          {entries.map((entry) => <li key={entry.id}>{children(entry)}</li>)}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function Line({ name, tag, entry }: { name: string | null; tag?: ReactNode; entry: ClinicalHistoryEntry }) {
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900">
+      {name}
+      {tag}
+      {!entry.confirmed && <Tag tone="slate">Declarado</Tag>}
+    </p>
+  )
+}
+
+function Detail({ children }: { children: ReactNode }) {
+  return children ? <p className="text-xs text-slate-500">{children}</p> : null
+}
+
+const TONES = {
+  red: 'bg-red-50 text-red-700 ring-red-200',
+  amber: 'bg-amber-50 text-amber-800 ring-amber-200',
+  slate: 'bg-slate-100 text-slate-600 ring-slate-200',
+  teal: 'bg-teal-50 text-teal-800 ring-teal-200',
+}
+
+function Tag({ tone, children }: { tone: keyof typeof TONES; children: ReactNode }) {
+  return <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${TONES[tone]}`}>{children}</span>
+}
+
+function SeverityTag({ severity }: { severity: AllergySeverity }) {
+  const tone = severity === 'severe' ? 'red' : severity === 'moderate' ? 'amber' : 'slate'
+  return <Tag tone={tone}>{SEVERITY_LABELS[severity]}</Tag>
+}
+
+/** What the patient takes now, as prescribed (who prescribed it), then the past ones. */
+function Prescriptions({ patientId }: { patientId: string }) {
   const medications = useMedications(patientId)
   const items = medications.data?.items ?? []
-  const groups = [
-    { label: 'Atual', items: items.filter((item) => item.status === 'active') },
-    { label: 'Histórico', items: items.filter((item) => item.status !== 'active') },
-  ]
+  const current = items.filter((item) => item.status === 'active')
+  const past = items.filter((item) => item.status !== 'active')
   return (
-    <section aria-labelledby="history-medication" className="rounded-2xl bg-slate-50 p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="history-medication" className="text-base font-semibold text-slate-900">Medicação</h2>
-        <Link to="/patient/medicacao" className="text-sm font-medium text-teal-700 hover:underline">Ver, declarar ou alterar</Link>
+    <section aria-labelledby="record-prescriptions" className="flex flex-col gap-2">
+      <div className="flex items-end justify-between gap-2 border-b border-slate-200 pb-1.5">
+        <h2 id="record-prescriptions" className="text-xs font-bold uppercase tracking-wide text-slate-500">Medicação e prescrições</h2>
+        <Link to="/patient/medicacao" className="text-xs font-semibold text-teal-700 hover:underline">Ver medicação</Link>
       </div>
       {medications.isLoading && <LoadingSpinner />}
       {medications.isError && <ErrorState message={toUserMessage(medications.error)} onRetry={() => medications.refetch()} />}
-      {medications.data && items.length === 0 && <p className="mt-2 text-sm text-slate-500">Sem registos.</p>}
-      {groups.filter((group) => group.items.length > 0).map((group) => (
-        <div key={group.label} className="mt-2">
-          <h3 className="text-sm font-semibold text-slate-700">{group.label}</h3>
-          <ul className="divide-y divide-slate-100">
-            {group.items.map((item) => (
-              <li key={item.id} className="py-2 text-sm">
-                <span className="font-medium">{item.name}</span>
-                {item.dosage && ` · ${item.dosage}`}
-                {item.frequency && ` · ${item.frequency}`}
-                <span className="text-slate-500">
-                  {item.start_date && ` · desde ${formatPartialDate(item.start_date)}`}
-                  {item.end_date && ` até ${formatDate(item.end_date)}`}
-                </span>
-                <div className="mt-1"><EntryBadges confirmed={item.confirmed} /></div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
-    </section>
-  )
-}
-
-function SummaryCard({ id, title, link, children }: { id: string; title: string; link: { to: string; label: string }; children: React.ReactNode }) {
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-3 rounded-2xl bg-slate-50 p-5">
-      <h2 id={id} className="text-base font-semibold text-slate-900">{title}</h2>
-      <div className="flex-1 text-sm text-slate-700">{children}</div>
-      {link.to.startsWith('#') ? (
-        // Same page: a plain anchor lets the browser scroll to the category.
-        <a href={link.to} className="text-sm font-medium text-teal-700 hover:underline">{link.label}</a>
-      ) : (
-        <Link to={link.to} className="text-sm font-medium text-teal-700 hover:underline">{link.label}</Link>
+      {medications.data && current.length === 0 && <p className="text-sm text-slate-500">Sem medicação ativa.</p>}
+      {current.length > 0 && <MedicationTable caption="Medicação atual" items={current} />}
+      {past.length > 0 && (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-xs font-semibold text-slate-600">Medicação anterior ({past.length})</summary>
+          <div className="mt-2"><MedicationTable caption="Medicação anterior" items={past} /></div>
+        </details>
       )}
     </section>
   )
 }
 
-function CurrentMedication({ patientId }: { patientId: string }) {
-  const medications = useMedications(patientId)
-  const active = (medications.data?.items ?? []).filter((item) => item.status === 'active')
+function MedicationTable({ caption, items }: { caption: string; items: MedicationView[] }) {
   return (
-    <SummaryCard id="summary-medication" title="Medicação atual" link={{ to: '/patient/medicacao', label: 'Ver toda a medicação' }}>
-      {medications.isLoading && <LoadingSpinner />}
-      {medications.isError && <ErrorState message={toUserMessage(medications.error)} onRetry={() => medications.refetch()} />}
-      {medications.data && active.length === 0 && <p className="text-slate-500">Sem medicação ativa.</p>}
-      {active.length > 0 && (
-        <ul className="flex flex-col gap-1">
-          {active.map((item) => <li key={item.id}><span className="font-medium">{item.name}</span>{item.dosage && ` · ${item.dosage}`}{item.frequency && ` · ${item.frequency}`}</li>)}
-        </ul>
-      )}
-    </SummaryCard>
-  )
-}
-
-function NextAppointment() {
-  const appointments = useAppointments()
-  const upcoming = appointments.data ? nextAppointment(appointments.data, new Date()) : undefined
-  return (
-    <SummaryCard
-      id="summary-appointment"
-      title="Próxima consulta"
-      link={upcoming ? { to: `/patient/consultas/${upcoming.id}`, label: 'Ver detalhes' } : { to: '/patient/consultas/marcar', label: 'Marcar consulta' }}
-    >
-      {appointments.isLoading && <LoadingSpinner />}
-      {appointments.isError && <ErrorState message={toUserMessage(appointments.error)} onRetry={() => appointments.refetch()} />}
-      {appointments.data && !upcoming && <p className="text-slate-500">Sem consultas marcadas.</p>}
-      {upcoming && (
-        <p>
-          <span className="font-medium">{formatDateTime(upcoming.scheduled_at)}</span>
-          {upcoming.view === 'patient' && upcoming.staff_name && <span className="block text-slate-500">{upcoming.staff_name}</span>}
-        </p>
-      )}
-    </SummaryCard>
-  )
-}
-
-function LatestResults({ patientId }: { patientId: string }) {
-  const results = useClinicalResults(patientId, 1, LATEST_RESULTS)
-  const items = results.data?.items ?? []
-  return (
-    <SummaryCard id="summary-results" title="Últimos resultados" link={{ to: '/patient/resultados', label: 'Ver todos os resultados' }}>
-      {results.isLoading && <LoadingSpinner />}
-      {results.isError && <ErrorState message={toUserMessage(results.error)} onRetry={() => results.refetch()} />}
-      {results.data && items.length === 0 && <p className="text-slate-500">Sem resultados disponíveis.</p>}
-      {items.length > 0 && (
-        <ul className="flex flex-col gap-1">
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <caption className="sr-only">{caption}</caption>
+        <thead>
+          <tr className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+            <th scope="col" className="py-1.5 pr-3">Medicamento</th>
+            <th scope="col" className="py-1.5 pr-3">Dose</th>
+            <th scope="col" className="py-1.5 pr-3">Posologia</th>
+            <th scope="col" className="py-1.5 pr-3">Desde</th>
+            <th scope="col" className="py-1.5">Prescrito por</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
           {items.map((item) => (
-            <li key={item.id}>
-              <Link to={`/patient/resultados?result=${item.id}`} className="font-medium text-slate-900 hover:underline">{item.title}</Link>
-              <span className="text-slate-500"> · {RESULT_CATEGORY_LABELS[item.category]} · {formatDate(item.result_date)}</span>
-            </li>
+            <tr key={item.id} className="align-top">
+              <th scope="row" className="py-2 pr-3 font-semibold text-slate-900">
+                {item.name}
+                {item.instructions && <span className="block text-xs font-normal text-slate-500">{item.instructions}</span>}
+              </th>
+              <td className="py-2 pr-3 text-slate-700">{item.dosage ?? '—'}</td>
+              <td className="py-2 pr-3 text-slate-700">{[item.frequency, item.route].filter(Boolean).join(' · ') || '—'}</td>
+              <td className="whitespace-nowrap py-2 pr-3 text-slate-700">
+                {formatPartialDate(item.start_date) ?? '—'}
+                {item.end_date && <span className="block text-xs text-slate-500">até {formatDate(item.end_date)}</span>}
+              </td>
+              <td className="py-2 text-slate-700">
+                {item.prescribed_by ?? <Tag tone="slate">{item.confirmed ? 'Confirmado' : 'Declarado'}</Tag>}
+              </td>
+            </tr>
           ))}
-        </ul>
-      )}
-    </SummaryCard>
+        </tbody>
+      </table>
+    </div>
   )
 }

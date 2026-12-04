@@ -44,7 +44,7 @@ export function navigationFor(user: Pick<UserPublic, 'role' | 'staff_role'>): Na
         { to: '/patient/resultados', label: 'Resultados', icon: 'results', pageTitle: 'Os meus resultados' },
         { to: '/patient/medicacao', label: 'Medicação', icon: 'pill', pageTitle: 'A minha medicação' },
         { to: '/patient/documentos', label: 'Documentos', icon: 'document', pageTitle: 'Os meus documentos' },
-        { to: '/patient/saude', label: 'Dados clínicos', icon: 'clipboard', pageTitle: 'Resumo de saúde' },
+        { to: '/patient/saude', label: 'Dados clínicos', icon: 'clipboard', pageTitle: 'Ficha clínica' },
         { to: '/patient/consentimentos', label: 'Consentimentos', icon: 'check', pageTitle: 'Os meus consentimentos' },
         { to: '/patient/notificacoes', label: 'Notificações', icon: 'bell', badge: 'notifications' },
       ],

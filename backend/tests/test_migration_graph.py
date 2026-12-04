@@ -37,8 +37,8 @@ def test_revision_graph_has_exactly_one_head():
     # automatic care assignment, cancellation / rescheduling, the waiting list, reminders and
     # patient photos.
     # Then professional profile photos, and files, photos and voice notes in conversations.
-    assert heads == ["f3b5d7e9a1c2"], f"expected a single head, got {heads}"
-    assert script.get_revision("f3b5d7e9a1c2").down_revision == "e2a4c6e8f0b1"
+    assert heads == ["a4c6e8f0b2d4"], f"expected a single head, got {heads}"
+    assert script.get_revision("a4c6e8f0b2d4").down_revision == "f3b5d7e9a1c2"
     assert script.get_revision("e2a4c6e8f0b1").down_revision == "d0f4b2c6e8a3"
     assert script.get_revision("d0f4b2c6e8a3").down_revision == "c9e3a1b5d7f2"
     assert script.get_revision("c9e3a1b5d7f2").down_revision == "b8d2f0a4c6e1"

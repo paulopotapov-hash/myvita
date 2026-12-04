@@ -63,7 +63,7 @@ describe('patient area: one page per section', () => {
     ['/patient/resultados', 'Os meus resultados', 'Os meus resultados · myVita'],
     ['/patient/medicacao', 'A minha medicação', 'A minha medicação · myVita'],
     ['/patient/documentos', 'Os meus documentos', 'Os meus documentos · myVita'],
-    ['/patient/saude', 'Resumo de saúde', 'Resumo de saúde · myVita'],
+    ['/patient/saude', 'Ficha clínica', 'Ficha clínica · myVita'],
     ['/patient/consentimentos', 'Os meus consentimentos', 'Os meus consentimentos · myVita'],
     ['/patient/perfil', 'O meu perfil', 'Perfil · myVita'],
   ])('opening %s directly shows "%s"', async (path, title, documentTitle) => {
@@ -97,7 +97,7 @@ describe('patient area: one page per section', () => {
 
   it('redirects the old /patient/registos link to the health summary, keeping the linked record', async () => {
     renderAt('/patient/registos?record=rec-9')
-    expect(await screen.findByRole('heading', { level: 1, name: 'Resumo de saúde' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ficha clínica' })).toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent('/patient/saude?record=rec-9')
     expect(await screen.findByText(/Este registo não está disponível/)).toBeInTheDocument()
   })

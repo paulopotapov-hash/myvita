@@ -14,7 +14,7 @@ Idempotent: safe to run on every deployment. The runtime role ends up with:
   created by future migrations, via default privileges);
 - SELECT/INSERT only on audit_logs, documents, medical_record_revisions,
   clinical_history_revisions, reminder_deliveries (a reminder sent is a fact) and
-  message_attachments (kept like the messages they belong to) —
+  message_attachments (kept like the messages they belong to), vital_signs —
   it can append to each but never edit, delete or truncate them (a database
   trigger also stops accidental audit-history rewrites; documents are
   append-only by decision D3; record revisions are the edit and sharing
@@ -52,6 +52,8 @@ APPEND_ONLY_TABLES = (
     "reminder_deliveries",
     # Files, photos and voice notes sent in conversations are kept like the messages.
     "message_attachments",
+    # Vital signs: a wrong reading is corrected by a new measurement, never edited.
+    "vital_signs",
 )
 READ_ONLY_TABLES = ("alembic_version",)
 # Tables the app inserts into and updates only specific columns of (column-level UPDATE,

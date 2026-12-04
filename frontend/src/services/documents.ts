@@ -13,7 +13,7 @@ export const DOCUMENT_TITLE_MAX_LENGTH = 200
  * Same-origin and cookie-authenticated; the server checks access and audits every load.
  */
 export function documentImageUrl(documentId: string): string {
-  return `/api/v1/documents/${encodeURIComponent(documentId)}/download`
+  return `/api/v1/documents/${encodeURIComponent(documentId)}/download?view=true`
 }
 
 /** Documents are append-only: there is deliberately no delete call. */
@@ -27,4 +27,7 @@ export const documentsService = {
     return api.postForm<DocumentPublic>(`/api/v1/patients/${encodeURIComponent(patientId)}/documents`, form)
   },
   download: (documentId: string) => api.getBlob(`/api/v1/documents/${encodeURIComponent(documentId)}/download`),
+  /** The file to show in the app (audited as a view, not a download). */
+  view: (documentId: string, signal?: AbortSignal) =>
+    api.getBlob(`/api/v1/documents/${encodeURIComponent(documentId)}/download?view=true`, signal),
 }

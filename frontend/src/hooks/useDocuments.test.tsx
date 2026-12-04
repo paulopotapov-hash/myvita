@@ -49,7 +49,7 @@ describe('useDocuments', () => {
   })
 
   it('has no delete call at all: documents are append-only (D3)', () => {
-    expect(Object.keys(documentsService).sort()).toEqual(['download', 'listForPatient', 'upload'])
+    expect(Object.keys(documentsService).sort()).toEqual(['download', 'listForPatient', 'upload', 'view'])
   })
 
   it('downloads via the authenticated endpoint and names the file from Content-Disposition', async () => {

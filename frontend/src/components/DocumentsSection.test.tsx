@@ -8,7 +8,7 @@ import { ApiError, NetworkError } from '../lib/apiClient'
 import { fileTypeLabel, formatFileSize } from '../lib/formatFile'
 import type { DocumentPublic } from '../types/api'
 
-const { state, uploadMutate, downloadMutate } = vi.hoisted(() => ({
+const { state, uploadMutate, downloadMutate, viewed } = vi.hoisted(() => ({
   state: {
     list: { data: undefined as { items: DocumentPublic[]; total: number } | undefined, isLoading: false, isError: false, error: null as unknown, refetch: vi.fn() },
     uploadPending: false,
@@ -16,12 +16,17 @@ const { state, uploadMutate, downloadMutate } = vi.hoisted(() => ({
   },
   uploadMutate: vi.fn(),
   downloadMutate: vi.fn(),
+  viewed: [] as string[],
 }))
 
 vi.mock('../hooks/useDocuments', () => ({
   usePatientDocuments: () => state.list,
   useUploadDocument: () => ({ mutate: uploadMutate, isPending: state.uploadPending }),
   useDownloadDocument: () => ({ mutate: downloadMutate, isPending: state.downloadPending, variables: undefined }),
+  useDocumentViewUrl: (id: string) => {
+    viewed.push(id)
+    return { url: `blob:${id}`, isLoading: false, isError: false, error: null }
+  },
 }))
 
 const doc: DocumentPublic = {
@@ -52,6 +57,31 @@ describe('DocumentsSection', () => {
     uploadMutate.mockReset(); downloadMutate.mockReset()
     state.list = { data: { items: [doc], total: 1 }, isLoading: false, isError: false, error: null, refetch: vi.fn() }
     state.uploadPending = false; state.downloadPending = false
+    viewed.length = 0
+  })
+
+  it('opens a document in the app without downloading it', async () => {
+    const image = { ...doc, id: 'doc-2', title: 'Radiografia do joelho', original_filename: 'rx.jpg', content_type: 'image/jpeg' }
+    state.list = { data: { items: [doc, image], total: 2 }, isLoading: false, isError: false, error: null, refetch: vi.fn() }
+    renderSection(<DocumentsSection patientId="patient-1" canManage={false} />)
+    const user = userEvent.setup()
+    expect(viewed).toEqual([])
+    const row = screen.getByRole('button', { name: /Análises de rotina/ })
+    expect(row).toHaveAttribute('aria-expanded', 'false')
+    await user.click(row)
+    expect(row).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByTitle('Documento: Análises de rotina')).toHaveAttribute('src', 'blob:doc-1#navpanes=0&view=FitH')
+    // One open at a time; a picture is shown as an image.
+    await user.click(screen.getByRole('button', { name: /Radiografia do joelho/ }))
+    expect(screen.queryByTitle('Documento: Análises de rotina')).not.toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Radiografia do joelho' })).toHaveAttribute('src', 'blob:doc-2')
+    expect(downloadMutate).not.toHaveBeenCalled()
+  })
+
+  it('opens the deep-linked document', () => {
+    renderSection(<DocumentsSection patientId="patient-1" canManage={false} />, '/patient/documentos?document=doc-1')
+    expect(screen.getByRole('button', { name: /Análises de rotina/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByTitle('Documento: Análises de rotina')).toBeInTheDocument()
   })
 
   it('renders the Documentos title and the patient context for clinical staff', () => {
@@ -72,16 +102,16 @@ describe('DocumentsSection', () => {
     expect(screen.getByText('Sem documentos')).toBeInTheDocument()
   })
 
-  it('lists documents with title, filename, type, size, upload date and the uploader name', () => {
+  it('lists documents with title, type, size, upload date and the uploader name (filename on hover)', () => {
     renderSection(<DocumentsSection patientId="patient-1" canManage={false} />)
     const item = within(screen.getByRole('list', { name: 'Lista de documentos' })).getByRole('listitem')
     expect(item).toHaveTextContent('Análises de rotina')
-    expect(item).toHaveTextContent('analises.pdf')
+    expect(within(item).getByTitle('analises.pdf')).toBeInTheDocument()
     expect(item).toHaveTextContent('PDF')
     expect(item).toHaveTextContent('200 KB')
     expect(item).toHaveTextContent('2026')
     // D2: a display name, never an internal user id.
-    expect(item).toHaveTextContent('Carregado por Dra. Rita Sousa')
+    expect(item).toHaveTextContent('Dra. Rita Sousa')
     expect(item).not.toHaveTextContent('utilizador')
   })
 

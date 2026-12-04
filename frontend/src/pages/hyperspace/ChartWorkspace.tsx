@@ -10,6 +10,7 @@ import { Icon } from '../../components/Icon'
 import { LoadingSpinner } from '../../components/LoadingSpinner'
 import { MedicalRecordsSection } from '../../components/MedicalRecordsSection'
 import { ClinicalHistorySection } from '../../components/clinicalHistory/ClinicalHistorySection'
+import { VitalSignsPanel } from '../../components/vitals/VitalSignsPanel'
 import { Panel, PanelState } from '../../components/hyperspace/Panel'
 import { useClinicalHistory } from '../../hooks/useClinicalHistory'
 import { useMedicalRecords, useMedications } from '../../hooks/useClinicalData'
@@ -345,7 +346,12 @@ export function ChartPanelContent({ panel, patientId, patientName }: { panel: Ch
     case 'notes':
       return <MedicalRecordsSection patientId={patientId} canWrite />
     case 'history':
-      return <ClinicalHistorySection patientId={patientId} mode="staff" />
+      return (
+        <div className="flex flex-col gap-6">
+          <VitalSignsPanel patientId={patientId} canRecord />
+          <ClinicalHistorySection patientId={patientId} mode="staff" />
+        </div>
+      )
     case 'medications':
       return <MedicationsSection patientId={patientId} canWrite />
     case 'results':

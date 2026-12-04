@@ -215,6 +215,7 @@ export function MedicationsSection({ patientId, canWrite, canDeclare = false }: 
             {medication.end_date && ` · Fim ${formatDate(medication.end_date)}`}
             {medication.route && ` · Via ${medication.route}`}
             {medication.frequency && ` · ${medication.frequency}`}
+            {medication.prescribed_by && ` · Prescrito por ${medication.prescribed_by}`}
           </p>
           {medication.instructions && <p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">{medication.instructions}</p>}
           {medication.view === 'staff' && medication.hidden && medication.hidden_reason && (

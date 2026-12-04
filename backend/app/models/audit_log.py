@@ -131,6 +131,9 @@ class AuditAction(str, enum.Enum):
     MESSAGE_READ = "message_read"
     # A file, photo or voice note of a conversation was opened (migration f3b5d7e9a1c2).
     MESSAGE_ATTACHMENT_OPENED = "message_attachment_opened"
+    # Vital signs (migration a4c6e8f0b2d4): a measurement recorded, the series viewed.
+    VITAL_SIGNS_RECORDED = "vital_signs_recorded"
+    VITAL_SIGNS_VIEWED = "vital_signs_viewed"
     CONVERSATION_STATUS_CHANGED = "conversation_status_changed"
     CONVERSATION_ESCALATED = "conversation_escalated"
     CONVERSATION_ESCALATION_CLEARED = "conversation_escalation_cleared"

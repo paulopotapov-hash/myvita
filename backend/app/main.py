@@ -41,6 +41,7 @@ from app.modules.appointments.router import router as appointments_router
 from app.modules.audit_events.router import router as audit_events_router
 from app.modules.auth.router import router as auth_router
 from app.modules.clinical_history.router import router as clinical_history_router
+from app.modules.vital_signs.router import router as vital_signs_router
 from app.modules.clinical_results.router import router as clinical_results_router
 from app.modules.clinics.router import router as clinics_router
 from app.modules.consents.router import router as consents_router
@@ -335,6 +336,8 @@ app.include_router(consents_router, prefix="/api/v1", tags=["consents"], depende
 app.include_router(medical_records_router, prefix="/api/v1", tags=["medical-records"], dependencies=[Depends(module_limit("medical_records"))])
 app.include_router(medications_router, prefix="/api/v1", tags=["medications"], dependencies=[Depends(module_limit("medications"))])
 app.include_router(clinical_history_router, prefix="/api/v1", tags=["clinical-history"], dependencies=[Depends(module_limit("clinical_history"))])
+# Vital signs belong to the clinical file: same per-user limits as the clinical history.
+app.include_router(vital_signs_router, prefix="/api/v1", tags=["vital-signs"], dependencies=[Depends(module_limit("clinical_history"))])
 app.include_router(scheduling_router, prefix="/api/v1/scheduling", tags=["scheduling"], dependencies=[Depends(module_limit("scheduling"))])
 app.include_router(waitlist_router, prefix="/api/v1/waitlist", tags=["waitlist"], dependencies=[Depends(module_limit("waitlist"))])
 app.include_router(clinical_results_router, prefix="/api/v1", tags=["clinical-results"], dependencies=[Depends(module_limit("clinical_results"))])

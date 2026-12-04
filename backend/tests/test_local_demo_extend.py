@@ -85,12 +85,17 @@ def test_extend_adds_specialists_patients_agenda_and_conversations(demo_mode, no
 
 
 def test_extend_is_idempotent(demo_mode):
+    from app.models import VitalSign
+    from dev_only.extend import ANA_VITALS
+
     demo_mode.main(now=FRIDAY_NOON)
     with http_client() as client, client.session_factory() as db:
         before = (_count(db, User), _count(db, Appointment), _count(db, Conversation), _count(db, ClinicalResult))
     demo_mode.main(now=FRIDAY_NOON)
     with http_client() as client, client.session_factory() as db:
         assert (_count(db, User), _count(db, Appointment), _count(db, Conversation), _count(db, ClinicalResult)) == before
+        # Ana's vital signs are added once, by the family doctor.
+        assert _count(db, VitalSign) == len(ANA_VITALS)
 
 
 def test_extend_refuses_a_database_with_a_foreign_account(demo_mode):

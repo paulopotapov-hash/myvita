@@ -115,6 +115,7 @@ class MedicationPublic(BaseModel):
     end_date: date | None
     # Clinical history (commit 3): origin, confirmation and hiding from the patient (D4).
     origin: HistoryOrigin
+    prescribed_by: str | None = None
     confirmed: bool
     confirmed_at: datetime | None
     confirmed_by_staff_id: uuid.UUID | None
@@ -143,6 +144,8 @@ class MedicationPatientView(BaseModel):
     start_date: str | None  # "2020", "2020-03" or "2020-03-12"
     end_date: date | None
     origin: HistoryOrigin
+    # Name of the professional who prescribed it; None for a patient's declaration.
+    prescribed_by: str | None = None
     confirmed: bool
     # The patient's own declaration, not yet confirmed (D3).
     can_edit: bool

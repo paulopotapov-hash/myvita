@@ -1,6 +1,9 @@
 import { Link } from 'react-router-dom'
 import { CardNote, DashboardCard } from '../../../components/dashboard/DashboardCard'
 import { useClinicalResults } from '../../../hooks/useClinicalResults'
+import { useVitalSigns } from '../../../hooks/useVitalSigns'
+import { TraceLine } from '../../../components/vitals/VitalSignsPanel'
+import { heartRates } from '../../../components/vitals/heartRates'
 import { formatDate } from '../../../lib/formatDate'
 import { documentImageUrl } from '../../../services/documents'
 import type { ClinicalResultCategory, ClinicalResultPublic } from '../../../types/api'
@@ -11,7 +14,7 @@ const CATEGORY: Record<ClinicalResultCategory, string> = {
   pathology: 'Anatomia patológica',
   other: 'Outro',
 }
-const SHOWN = 4
+const SHOWN = 3
 
 function NewBadge() {
   return <span className="shrink-0 rounded-full bg-amber-400 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-slate-900">Novo</span>
@@ -65,8 +68,29 @@ function ValueTile({ result, isNew }: { result: ClinicalResultPublic; isNew: boo
 }
 
 /**
+ * The heart-rate trend, free on the card (no tile): the trace and the latest value,
+ * linking to the clinical record. Nothing when there is no reading.
+ */
+function HeartRate({ patientId }: { patientId: string }) {
+  const vitals = useVitalSigns(patientId)
+  const values = heartRates(vitals.data ?? [])
+  if (values.length === 0) return null
+  return (
+    <li className="min-w-0">
+      <Link to="/patient/saude" className="flex h-[5.5rem] flex-col justify-center gap-1 rounded-xl px-1 hover:opacity-80">
+        {values.length > 1 && <TraceLine values={values.slice(-8)} className="h-10 w-full" />}
+        <span className="text-xs text-slate-500">
+          Frequência cardíaca: <span className="text-base font-bold tabular-nums text-slate-900">{values.at(-1)}</span> bpm
+        </span>
+      </Link>
+    </li>
+  )
+}
+
+/**
  * The latest released results, newest first, as tiles: X-rays and other pictures show the
- * image itself; values show the number. The unopened ones are marked "Novo".
+ * image itself; values show the number. The unopened ones are marked "Novo". Last, the
+ * heart-rate trace.
  */
 export function RecentResultsCard({ patientId, unopened }: { patientId: string; unopened: string[] }) {
   const results = useClinicalResults(patientId, 1, SHOWN)
@@ -95,6 +119,7 @@ export function RecentResultsCard({ patientId, unopened }: { patientId: string; 
               </li>
             )
           })}
+          <HeartRate patientId={patientId} />
         </ul>
       )}
     </DashboardCard>

@@ -28,6 +28,7 @@ import { addressSchema, zodErrorsToRecord } from '../../lib/validation'
 import type { PatientPublic } from '../../types/api'
 import { ConsentSection } from '../../components/ConsentSection'
 import { ClinicalHistorySection } from '../../components/clinicalHistory/ClinicalHistorySection'
+import { VitalSignsPanel } from '../../components/vitals/VitalSignsPanel'
 import { MedicalRecordsSection } from '../../components/MedicalRecordsSection'
 import { MedicationsSection } from './MedicationsSection'
 
@@ -291,6 +292,9 @@ function ClinicalPatientFile() {
             A medicação, incluindo a declarada, está no separador{' '}
             <button type="button" className="font-medium text-teal-700 underline" onClick={() => setActiveSection('medications')}>Medicamentos</button>.
           </p>
+          <div className="rounded-2xl bg-white p-5 ring-1 ring-slate-200">
+            <VitalSignsPanel patientId={patient.id} canRecord={canWriteClinical} />
+          </div>
           <ClinicalHistorySection patientId={patient.id} mode="staff" />
         </div>
       )}

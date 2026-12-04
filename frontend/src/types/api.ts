@@ -503,6 +503,8 @@ export interface MedicationFields {
   start_date: string | null
   end_date: string | null
   origin: HistoryOrigin
+  /** Name of the professional who prescribed it; null for a patient's declaration. */
+  prescribed_by?: string | null
   confirmed: boolean
   created_at: string
   updated_at: string
@@ -835,4 +837,32 @@ export interface ConversationDetail extends ConversationPublic {
 /** Only clinical staff start conversations, with a patient on their care team. */
 export interface ConversationCreateRequest {
   patient_id: string
+}
+
+// --- Vital signs (backend/app/modules/vital_signs/schemas.py) ---
+
+/** One measurement by the care team; any measure may be absent. Newest first from the API. */
+export interface VitalSign {
+  id: string
+  measured_at: string
+  heart_rate: number | null
+  systolic: number | null
+  diastolic: number | null
+  oxygen_saturation: number | null
+  temperature: number | null
+  weight_kg: number | null
+  height_cm: number | null
+  /** Who measured it, by name. */
+  recorded_by: string
+}
+
+export interface VitalSignCreateRequest {
+  measured_at: string
+  heart_rate?: number | null
+  systolic?: number | null
+  diastolic?: number | null
+  oxygen_saturation?: number | null
+  temperature?: number | null
+  weight_kg?: number | null
+  height_cm?: number | null
 }

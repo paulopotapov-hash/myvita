@@ -16,6 +16,10 @@ vi.mock('../../components/clinicalHistory/ClinicalHistorySection', () => ({
   ClinicalHistorySection: ({ patientId, mode }: { patientId: string; mode: string }) => <p>Histórico clínico {mode} {patientId}</p>,
 }))
 
+vi.mock('../../components/vitals/VitalSignsPanel', () => ({
+  VitalSignsPanel: ({ patientId, canRecord }: { patientId: string; canRecord: boolean }) => <p>Sinais vitais {patientId} {canRecord ? 'registar' : 'ler'}</p>,
+}))
+
 vi.mock('../../components/PatientIdentifiersCard', () => ({
   PatientIdentifiersCard: ({ patientId }: { patientId: string }) => <p>Cartão de identificação {patientId}</p>,
 }))
@@ -145,6 +149,8 @@ describe('PatientDetailPage consent workflow', () => {
     await user.click(screen.getByRole('tab', { name: 'Histórico' }))
     const panel = screen.getByRole('tabpanel')
     expect(panel).toHaveTextContent('Histórico clínico staff patient-1')
+    // Vital signs sit on top of the history; the care team can record them.
+    expect(panel).toHaveTextContent('Sinais vitais patient-1 registar')
     // The medication, declared or prescribed, is managed in its own tab.
     await user.click(within(panel).getByRole('button', { name: 'Medicamentos' }))
     expect(screen.getByRole('tab', { name: 'Medicamentos', selected: true })).toBeInTheDocument()

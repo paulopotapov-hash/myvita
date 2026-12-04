@@ -8,6 +8,7 @@ import { appointmentsService } from '../../services/appointments'
 import { clinicalHistoryService } from '../../services/clinicalHistory'
 import { clinicalResultsService } from '../../services/clinicalResults'
 import { medicationsService } from '../../services/medications'
+import { vitalSignsService } from '../../services/vitalSigns'
 import { messagesService } from '../../services/messages'
 import { notificationsService } from '../../services/notifications'
 import { clinicDateKey, clinicToday } from '../../lib/clinicTime'
@@ -27,6 +28,7 @@ vi.mock('../../services/clinicalResults')
 vi.mock('../../services/medications')
 vi.mock('../../services/messages')
 vi.mock('../../services/notifications')
+vi.mock('../../services/vitalSigns')
 vi.mock('../../hooks/useSession', () => ({
   useSession: () => ({
     user: { id: 'u1', email: 'ana@example.pt', full_name: 'Ana Maria Silva', role: 'patient', clinic_id: 'c1', staff_role: null, patient_id: 'p1' },
@@ -101,6 +103,7 @@ beforeEach(() => {
   vi.mocked(clinicalHistoryService.list).mockResolvedValue([])
   vi.mocked(clinicalResultsService.list).mockResolvedValue({ items: [], total: 0 })
   vi.mocked(medicationsService.list).mockResolvedValue({ items: [], total: 0 })
+  vi.mocked(vitalSignsService.list).mockResolvedValue([])
 })
 
 describe('PatientDashboard', () => {
@@ -204,7 +207,7 @@ describe('PatientDashboard', () => {
     renderHome()
     const card = await screen.findByRole('region', { name: 'Resultados recentes' })
     const xray = await within(card).findByRole('link', { name: /Radiografia do tórax/ })
-    expect(xray.querySelector('img')).toHaveAttribute('src', '/api/v1/documents/d1/download')
+    expect(xray.querySelector('img')).toHaveAttribute('src', '/api/v1/documents/d1/download?view=true')
     expect(xray).toHaveTextContent('Imagiologia')
     // A PDF report is never loaded as a picture.
     const report = within(card).getByRole('link', { name: /Relatório de TAC/ })
@@ -213,6 +216,20 @@ describe('PatientDashboard', () => {
     const vitamin = within(card).getByRole('link', { name: /Vitamina D/ })
     expect(vitamin.querySelector('img')).toBeNull()
     expect(vitamin).toHaveTextContent('24 ng/mL')
+  })
+
+  it('shows three results, then the heart-rate trace with the latest value', async () => {
+    vi.mocked(vitalSignsService.list).mockResolvedValue([72, 80, 76].map((heart, index) => ({
+      id: `v${index}`, measured_at: `2026-11-${String(28 - index).padStart(2, '0')}T09:30:00Z`, heart_rate: heart, systolic: null,
+      diastolic: null, oxygen_saturation: null, temperature: null, weight_kg: null, height_cm: null, recorded_by: 'Dr. Miguel Santos',
+    })))
+    vi.mocked(clinicalResultsService.list).mockResolvedValue({ items: [result('r1', 'Vitamina D')], total: 1 })
+    renderHome()
+    const card = await screen.findByRole('region', { name: 'Resultados recentes' })
+    const heart = await within(card).findByRole('link', { name: /Frequência cardíaca/ })
+    expect(heart).toHaveTextContent('Frequência cardíaca: 72 bpm')
+    expect(heart).toHaveAttribute('href', '/patient/saude')
+    expect(vi.mocked(clinicalResultsService.list).mock.calls[0]).toEqual(expect.arrayContaining([1, 3]))
   })
 
   it('does not show health warning chips beside the greeting', async () => {

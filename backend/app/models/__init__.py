@@ -37,6 +37,7 @@ from app.models.clinical_result import (  # noqa: F401
 from app.models.consent import Consent, ConsentStatus, ConsentType  # noqa: F401
 from app.models.conversation import Conversation, ConversationStatus, Message  # noqa: F401
 from app.models.message_attachment import MessageAttachment, MessageAttachmentKind  # noqa: F401
+from app.models.vital_sign import VitalSign  # noqa: F401
 from app.models.document import Document  # noqa: F401
 from app.models.invitation import Invitation, InvitationStatus  # noqa: F401
 from app.models.medical_record import (  # noqa: F401
