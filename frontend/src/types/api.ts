@@ -385,6 +385,8 @@ interface ClinicalResultCommon {
   value: string | null
   unit: string | null
   reference_range: string | null
+  /** Outside the reference range ("low"/"high"), worked out by the backend; null otherwise. */
+  flag?: 'low' | 'high' | null
   summary: string | null
   /** Clinical date of the result (YYYY-MM-DD). */
   result_date: string

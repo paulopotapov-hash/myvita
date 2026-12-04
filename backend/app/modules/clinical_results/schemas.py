@@ -139,6 +139,8 @@ class ClinicalResultStaffView(BaseModel):
     value: str | None
     unit: str | None
     reference_range: str | None
+    # "low"/"high" when a numeric value falls outside its reference range; None otherwise.
+    flag: Literal["low", "high"] | None = None
     summary: str | None
     result_date: date
     document_id: uuid.UUID | None
@@ -173,6 +175,8 @@ class ClinicalResultPatientView(BaseModel):
     value: str | None
     unit: str | None
     reference_range: str | None
+    # "low"/"high" when a numeric value falls outside its reference range; None otherwise.
+    flag: Literal["low", "high"] | None = None
     summary: str | None
     result_date: date
     document_id: uuid.UUID | None

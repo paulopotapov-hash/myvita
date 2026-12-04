@@ -22,6 +22,7 @@ PATIENT_VIEW_KEYS = {
     "value",
     "unit",
     "reference_range",
+    "flag",  # outside the reference range ("low"/"high"), computed from the value
     "summary",
     "result_date",
     "document_id",
@@ -579,3 +580,14 @@ def test_the_database_rejects_any_update_or_delete_of_a_released_result(client: 
         db.commit()
     assert _row(client, released_id) == before
     assert _row(client, draft_id)["value"] == "42"
+
+
+def test_each_result_says_whether_it_is_outside_its_reference_range(client: TestClient, tenant: Tenant):
+    low = _create(client, tenant, title="Vitamina D", value="24", reference_range="30 – 100", release=True)
+    normal = _create(client, tenant, title="Glicemia", value="88", reference_range="70 - 100", release=True)
+    text = _create(client, tenant, category="imaging", title="Ecografia", value=None, unit=None, reference_range=None, release=True)
+    assert text.status_code == 201, text.text
+    assert (low.json()["flag"], normal.json()["flag"], text.json()["flag"]) == ("low", None, None)
+    tenant.act(client, "patient")
+    flags = {row["title"]: row["flag"] for row in client.get(f"/api/v1/patients/{tenant.patient_id}/results").json()}
+    assert flags == {"Vitamina D": "low", "Glicemia": None, "Ecografia": None}

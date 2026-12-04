@@ -259,16 +259,34 @@ describe('PatientDashboard', () => {
     expect(card).not.toHaveTextContent('Amoxicilina')
   })
 
-  it('counts real activity: appointments this year and unread conversations', async () => {
-    vi.mocked(appointmentsService.list).mockResolvedValue([appointment('done', 0, 'completed'), appointment('next', 2, 'scheduled')])
-    vi.mocked(messagesService.list).mockResolvedValue({ items: [conversation('c1', 1, '2026-10-10T10:00:00Z')], total: 1 })
+  it('shows three real percentage rings: analyses in range, confirmed appointments and SpO₂', async () => {
+    const byPatient = { ...appointment('a1', 2, 'scheduled'), patient_confirmed_at: '2026-10-10T10:00:00Z' }
+    vi.mocked(appointmentsService.list).mockResolvedValue([byPatient, appointment('a2', 3, 'confirmed'), appointment('a3', 4, 'scheduled')])
+    vi.mocked(clinicalResultsService.list).mockResolvedValue({
+      items: [
+        { ...result('r1', 'Vitamina D'), flag: 'low' },
+        { ...result('r2', 'Glicemia'), value: '88', reference_range: '70 – 110', flag: null },
+        { ...result('r3', 'Vitamina D'), flag: null }, // older value of the same analysis: ignored
+      ],
+      total: 3,
+    })
+    vi.mocked(vitalSignsService.list).mockResolvedValue([
+      { id: 'v1', measured_at: '2026-11-01T10:00:00Z', heart_rate: 70, systolic: null, diastolic: null, oxygen_saturation: 97, temperature: null, weight_kg: null, height_cm: null, recorded_by: 'Enf. Ana' },
+    ])
     renderHome()
     const card = await screen.findByRole('region', { name: 'A minha atividade' })
-    const stat = (label: string) => within(card).getByText(label).nextElementSibling
-    expect(stat('Consultas este ano')).toHaveTextContent('1')
-    expect(stat('Próxima consulta')).toHaveTextContent(/^(Amanhã|2 dias|3 dias)$/)
-    expect(await within(card).findByText('Mensagens por ler')).toBeInTheDocument()
-    expect(stat('Mensagens por ler')).toHaveTextContent('1')
+    expect(await within(card).findByRole('link', { name: 'Análises normais: 50% (1 de 2)' })).toHaveAttribute('href', '/patient/resultados')
+    expect(within(card).getByRole('link', { name: 'Consultas confirmadas: 67% (2 de 3)' })).toHaveAttribute('href', '/patient/consultas')
+    expect(await within(card).findByRole('link', { name: 'Saturação de O₂: 97% (Última medição)' })).toHaveAttribute('href', '/patient/saude')
+  })
+
+  it('shows a dash, not a made-up number, when there is nothing to measure', async () => {
+    renderHome()
+    const card = await screen.findByRole('region', { name: 'A minha atividade' })
+    expect(await within(card).findByRole('link', { name: 'Análises normais: Sem análises' })).toBeInTheDocument()
+    expect(within(card).getByRole('link', { name: 'Consultas confirmadas: Sem consultas' })).toBeInTheDocument()
+    expect(within(card).getByRole('link', { name: 'Saturação de O₂: Sem medições' })).toBeInTheDocument()
+    expect(within(card).getAllByText('—')).toHaveLength(3)
   })
 
   it('shows a retryable error when appointments fail to load', async () => {

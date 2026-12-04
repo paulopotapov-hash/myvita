@@ -8,7 +8,6 @@ Only released results ever appear: a report is something the clinic has issued.
 The same report feeds the app (JSON) and the PDF (report_pdf.py), so both always agree.
 """
 
-import re
 import uuid
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
@@ -17,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Clinic, ClinicalResult, ClinicalResultCategory, ClinicalResultStatus, Document, Patient, User
 from app.models.scheduling import CLINIC_TIME_ZONE
+from app.modules.clinical_results.reference_range import range_flag
 from app.modules.clinical_results.schemas import ClinicalResultReport, ReportClinic, ReportPatient, ReportRow
 from app.modules.clinical_results.service import ResultConflict
 from app.modules.clinical_results.service import _staff_names as staff_names
@@ -30,36 +30,6 @@ TITLES = {
     ClinicalResultCategory.PATHOLOGY: ("Relatório de anatomia patológica", "Anatomia Patológica"),
     ClinicalResultCategory.OTHER: ("Relatório de exame", "Meios complementares de diagnóstico"),
 }
-
-_NUMBER = r"[-+]?\d+(?:[.,]\d+)?"
-_RANGE = re.compile(rf"^\s*({_NUMBER})\s*(?:-|–|—|a|até)\s*({_NUMBER})\s*$")
-_BOUND = re.compile(rf"^\s*(<=|>=|≤|≥|<|>)\s*({_NUMBER})\s*$")
-
-
-def _number(text: str) -> float | None:
-    match = re.fullmatch(rf"\s*({_NUMBER})\s*", text)
-    return float(match.group(1).replace(",", ".")) if match else None
-
-
-def range_flag(value: str | None, reference_range: str | None) -> str | None:
-    """'low' or 'high' when a numeric value falls outside a simple reference range
-    ("30 – 100", "0,4 - 4,0", "< 190", "≥ 40"); None when in range or not comparable."""
-    if value is None or reference_range is None:
-        return None
-    number = _number(value)
-    if number is None:
-        return None
-    if match := _RANGE.match(reference_range):
-        low, high = (float(group.replace(",", ".")) for group in match.groups())
-        return "low" if number < low else "high" if number > high else None
-    if match := _BOUND.match(reference_range):
-        operator, limit_text = match.groups()
-        limit = float(limit_text.replace(",", "."))
-        if operator in {"<", "<=", "≤"}:
-            return "high" if (number >= limit if operator == "<" else number > limit) else None
-        return "low" if (number <= limit if operator == ">" else number < limit) else None
-    return None
-
 
 def report_number(result_ids: list[uuid.UUID]) -> str:
     """A stable, human-sized report number (not an identifier the API exposes elsewhere)."""

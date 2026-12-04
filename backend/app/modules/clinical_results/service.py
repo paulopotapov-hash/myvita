@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session
 
 from app.core.clinical_access import ClinicalAction, clinical_access, clinical_staff
 from app.models import ClinicalResult, ClinicalResultStatus, Document, Patient, Staff, User, UserRole
+from app.modules.clinical_results.reference_range import range_flag
 from app.modules.clinical_results.schemas import (
     ClinicalResultContent,
     ClinicalResultCorrectionRequest,
@@ -312,6 +313,7 @@ def to_public(
                     value=row.value,
                     unit=row.unit,
                     reference_range=row.reference_range,
+                    flag=range_flag(row.value, row.reference_range),
                     summary=row.summary,
                     result_date=row.result_date,
                     document_id=row.document_id,
@@ -341,6 +343,7 @@ def to_public(
                 value=row.value,
                 unit=row.unit,
                 reference_range=row.reference_range,
+                flag=range_flag(row.value, row.reference_range),
                 summary=row.summary,
                 result_date=row.result_date,
                 document_id=row.document_id,

@@ -4,7 +4,6 @@ import { Icon } from '../../components/Icon'
 import { LoadingSpinner } from '../../components/LoadingSpinner'
 import { PageHeader } from '../../components/PageHeader'
 import { useAppointments } from '../../hooks/useClinicData'
-import { useUnreadConversationsCount } from '../../hooks/useMessages'
 import { useOwnClinicName } from '../../hooks/useOwnClinicName'
 import { useUnopenedResultIds } from '../../hooks/useResultNotifications'
 import { useSession } from '../../hooks/useSession'
@@ -31,7 +30,6 @@ export function PatientDashboard() {
   const { user } = useSession()
   const patientId = user?.patient_id ?? ''
   const appointments = useAppointments()
-  const unreadMessages = useUnreadConversationsCount(true)
   const unopenedResults = useUnopenedResultIds()
   const clinicName = useOwnClinicName()
 
@@ -82,13 +80,7 @@ export function PatientDashboard() {
 
         <div className="min-w-0 lg:col-span-8">
           {appointments.data && (
-            <ActivityCard
-              appointments={own}
-              today={today}
-              nextDay={nextDay}
-              unreadMessages={unreadMessages}
-              unopenedResults={unopenedResults.length}
-            />
+            <ActivityCard patientId={patientId} appointments={own} upcoming={upcoming} today={today} />
           )}
         </div>
         <div className="min-w-0 lg:col-span-4">
