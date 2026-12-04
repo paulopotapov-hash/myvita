@@ -1,10 +1,10 @@
-import { useEffect, useMemo } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '../lib/apiClient'
 import { messagesService } from '../services/messages'
 import type { ConversationFilters, OutgoingAttachment } from '../services/messages'
 import { patientsService } from '../services/patients'
 import type { ConversationCreateRequest, ConversationStatus } from '../types/api'
+import { useObjectUrl } from './useObjectUrl'
 
 export const CONVERSATIONS_KEY = ['conversations'] as const
 export const MESSAGE_PAGE_SIZE = 30
@@ -95,8 +95,7 @@ export function useAttachmentUrl(conversationId: string, attachmentId: string, e
     gcTime: 5 * 60_000,
     retry: false,
   })
-  const url = useMemo(() => (query.data ? URL.createObjectURL(query.data) : null), [query.data])
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
+  const url = useObjectUrl(query.data)
   return { url, isError: query.isError, isLoading: query.isLoading }
 }
 

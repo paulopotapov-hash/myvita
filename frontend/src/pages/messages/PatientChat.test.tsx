@@ -95,7 +95,8 @@ describe('patient conversation (chat style)', () => {
     renderAt('/patient/mensagens/conv-1', routes)
     await screen.findByRole('list', { name: 'Mensagens' })
     expect(scrollSpy).toHaveBeenCalledWith({ block: 'end' })
-    expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled()
+    // Nothing typed yet: the round button records a voice note.
+    expect(screen.getByRole('button', { name: 'Gravar mensagem de voz' })).toBeEnabled()
     expect(screen.getByLabelText('Mensagem')).toHaveAttribute('placeholder', 'Escreva uma mensagem')
   })
 })
@@ -122,5 +123,53 @@ describe('patient conversation list', () => {
     const read = screen.getByRole('link', { name: /Marta Lima/ })
     expect(read).toHaveTextContent('Ontem')
     expect(read).not.toHaveTextContent('mensagens novas')
+  })
+
+  it('the ⋮ menu searches the conversation, lists its files and books an appointment', async () => {
+    serveThread([
+      message({ id: 'm1', body: 'Tenho uma dúvida sobre a medicação.', sender_name: 'Ana Paciente', sender_role: 'patient', is_mine: true, created_at: today(8) }),
+      message({ id: 'm2', body: 'Diga.', created_at: today(8, 5) }),
+      message({ id: 'm3', body: 'Outra DUVIDA: posso tomar ao jantar?', sender_name: 'Ana Paciente', sender_role: 'patient', is_mine: true, created_at: today(8, 10) }),
+      message({ id: 'm4', body: 'Segue o relatório.', created_at: today(9), attachment: { id: 'a1', kind: 'file', filename: 'relatorio.pdf', content_type: 'application/pdf', file_size: 2048, duration_seconds: null } }),
+    ])
+    const user = userEvent.setup()
+    renderAt('/patient/mensagens/conv-1', routes)
+    await screen.findByRole('list', { name: 'Mensagens' })
+
+    await user.click(screen.getByRole('button', { name: 'Mais opções' }))
+    const menu = screen.getByRole('menu', { name: 'Opções da conversa' })
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Pesquisar', 'Fotografias e ficheiros', 'Marcar consulta'])
+    expect(within(menu).getByRole('menuitem', { name: 'Marcar consulta' })).toHaveAttribute('href', '/patient/consultas/marcar')
+    expect(within(menu).getByRole('menuitem', { name: 'Pesquisar' })).toHaveFocus()
+
+    // Search ignores case and accents, starts at the newest match and moves with ↑/↓.
+    await user.click(within(menu).getByRole('menuitem', { name: 'Pesquisar' }))
+    const search = screen.getByRole('search', { name: 'Pesquisar na conversa' })
+    await user.type(within(search).getByRole('searchbox'), 'duvida')
+    expect(within(search).getByRole('status')).toHaveTextContent('2 de 2')
+    const list = screen.getByRole('list', { name: 'Mensagens' })
+    expect(Array.from(list.querySelectorAll('mark'), (mark) => mark.textContent)).toEqual(['dúvida', 'DUVIDA'])
+    expect(list.querySelector('[aria-current="true"]')).toHaveTextContent('Outra DUVIDA')
+    await user.click(within(search).getByRole('button', { name: 'Resultado anterior' }))
+    expect(within(search).getByRole('status')).toHaveTextContent('1 de 2')
+    expect(list.querySelector('[aria-current="true"]')).toHaveTextContent('Tenho uma dúvida')
+    expect(within(search).getByRole('button', { name: 'Resultado anterior' })).toBeDisabled()
+    await user.clear(within(search).getByRole('searchbox'))
+    await user.type(within(search).getByRole('searchbox'), 'xpto')
+    expect(within(search).getByRole('status')).toHaveTextContent('Sem resultados')
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('search')).not.toBeInTheDocument()
+    expect(list.querySelector('mark')).toBeNull()
+
+    // Photos and files: what was attached, with a way back to its message.
+    await user.click(screen.getByRole('button', { name: 'Mais opções' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Fotografias e ficheiros' }))
+    const files = screen.getByRole('dialog', { name: 'Fotografias e ficheiros' })
+    const group = within(files).getByRole('region', { name: 'Ficheiros e documentos' })
+    expect(within(group).getByRole('button', { name: /relatorio\.pdf/ })).toBeInTheDocument()
+    scrollSpy.mockClear()
+    await user.click(within(group).getByRole('button', { name: 'Ver na conversa' }))
+    expect(screen.queryByRole('dialog', { name: 'Fotografias e ficheiros' })).not.toBeInTheDocument()
+    expect(scrollSpy).toHaveBeenCalledWith({ block: 'center' })
   })
 })

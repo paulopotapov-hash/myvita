@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { PcmDownsampler } from './wav'
 
 /** Mirrors the backend limit (messages/attachments.py MAX_VOICE_SECONDS). */
 export const MAX_VOICE_SECONDS = 300
@@ -15,102 +16,109 @@ type State =
   | { status: 'recorded'; note: VoiceNote }
   | { status: 'error'; message: string }
 
-/** What this browser records in, of the formats the backend accepts. */
-function recordingFormat(): { mimeType: string; extension: string } | null {
-  if (typeof MediaRecorder === 'undefined') return null
-  const candidates = [
-    { mimeType: 'audio/webm;codecs=opus', extension: 'webm' },
-    { mimeType: 'audio/webm', extension: 'webm' },
-    { mimeType: 'audio/mp4', extension: 'm4a' },
-    { mimeType: 'audio/ogg;codecs=opus', extension: 'ogg' },
-  ]
-  return candidates.find((candidate) => MediaRecorder.isTypeSupported?.(candidate.mimeType)) ?? null
+type AudioContextClass = typeof AudioContext
+
+function audioContextClass(): AudioContextClass | null {
+  if (typeof window === 'undefined') return null
+  return window.AudioContext ?? (window as unknown as { webkitAudioContext?: AudioContextClass }).webkitAudioContext ?? null
 }
 
-export function canRecordVoice(): boolean {
-  return typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia) && recordingFormat() !== null
+interface Session {
+  context: AudioContext
+  stream: MediaStream
+  source: MediaStreamAudioSourceNode
+  processor: ScriptProcessorNode
+  sink: GainNode
+  pcm: PcmDownsampler
 }
 
 /**
  * Records one voice note with the microphone: start, then stop (to listen before sending)
- * or cancel. Stops by itself at MAX_VOICE_SECONDS. The microphone is released as soon as
+ * or cancel. Stops by itself at MAX_VOICE_SECONDS.
+ *
+ * The sound is taken straight from the microphone with Web Audio and saved as WAV (16 kHz
+ * mono), not with MediaRecorder: the desktop app's WebKit has no MediaRecorder and cannot
+ * play WebM, while WAV records and plays everywhere. The microphone is released as soon as
  * recording ends; nothing is kept in browser storage.
  */
 export function useVoiceRecorder() {
   const [state, setState] = useState<State>({ status: 'idle' })
-  const recorder = useRef<MediaRecorder | null>(null)
-  const stream = useRef<MediaStream | null>(null)
-  const chunks = useRef<Blob[]>([])
-  const started = useRef(0)
+  const session = useRef<Session | null>(null)
   const timer = useRef<number | null>(null)
-  const discard = useRef(false)
   const noteUrl = state.status === 'recorded' ? state.note.url : null
 
-  const release = useCallback(() => {
+  /** Releases the microphone and the audio graph; returns what was recorded. */
+  const release = useCallback((): PcmDownsampler | null => {
     if (timer.current !== null) window.clearInterval(timer.current)
     timer.current = null
-    stream.current?.getTracks().forEach((track) => track.stop())
-    stream.current = null
+    const current = session.current
+    session.current = null
+    if (!current) return null
+    current.processor.onaudioprocess = null
+    current.source.disconnect()
+    current.processor.disconnect()
+    current.sink.disconnect()
+    current.stream.getTracks().forEach((track) => track.stop())
+    void current.context.close().catch(() => undefined)
+    return current.pcm
   }, [])
 
   const stop = useCallback(() => {
-    if (recorder.current?.state === 'recording') recorder.current.stop()
-  }, [])
-
-  const start = useCallback(async () => {
-    const format = recordingFormat()
-    if (!format || !navigator.mediaDevices?.getUserMedia) {
-      setState({ status: 'error', message: 'Este navegador não permite gravar mensagens de voz.' })
+    const pcm = release()
+    if (!pcm) return
+    if (pcm.length === 0) {
+      setState({ status: 'error', message: 'Não foi captado som. Verifica o microfone e tenta outra vez.' })
       return
     }
+    const file = new File([pcm.toWav()], 'mensagem-de-voz.wav', { type: 'audio/wav' })
+    const seconds = Math.min(MAX_VOICE_SECONDS, Math.max(1, Math.round(pcm.seconds)))
+    setState({ status: 'recorded', note: { file, durationSeconds: seconds, url: URL.createObjectURL(file) } })
+  }, [release])
+
+  const start = useCallback(async () => {
+    const Context = audioContextClass()
+    if (!Context || !navigator.mediaDevices?.getUserMedia) {
+      setState({ status: 'error', message: 'Este dispositivo não permite gravar mensagens de voz aqui.' })
+      return
+    }
+    let stream: MediaStream
     try {
-      stream.current = await navigator.mediaDevices.getUserMedia({ audio: true })
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
     } catch {
       setState({ status: 'error', message: 'Sem acesso ao microfone. Autoriza o microfone nas definições e tenta outra vez.' })
       return
     }
-    chunks.current = []
-    discard.current = false
-    const media = new MediaRecorder(stream.current, { mimeType: format.mimeType })
-    recorder.current = media
-    media.ondataavailable = (event) => { if (event.data.size > 0) chunks.current.push(event.data) }
-    media.onstop = () => {
-      release()
-      const seconds = Math.min(MAX_VOICE_SECONDS, Math.max(1, Math.round((Date.now() - started.current) / 1000)))
-      if (discard.current || chunks.current.length === 0) {
-        setState({ status: 'idle' })
-        return
-      }
-      const type = format.mimeType.split(';')[0]
-      const file = new File(chunks.current, `mensagem-de-voz.${format.extension}`, { type })
-      setState({ status: 'recorded', note: { file, durationSeconds: seconds, url: URL.createObjectURL(file) } })
-    }
-    started.current = Date.now()
-    media.start(250)
+    const context = new Context()
+    if (context.state === 'suspended') await context.resume().catch(() => undefined)
+    const source = context.createMediaStreamSource(stream)
+    const processor = context.createScriptProcessor(4096, 1, 1)
+    // The processor only runs while connected to the output; a silent gain keeps it quiet.
+    const sink = context.createGain()
+    sink.gain.value = 0
+    const pcm = new PcmDownsampler(context.sampleRate)
+    processor.onaudioprocess = (event) => pcm.push(event.inputBuffer.getChannelData(0))
+    source.connect(processor)
+    processor.connect(sink)
+    sink.connect(context.destination)
+    session.current = { context, stream, source, processor, sink, pcm }
+
+    const started = Date.now()
     setState({ status: 'recording', seconds: 0 })
     timer.current = window.setInterval(() => {
-      const seconds = Math.floor((Date.now() - started.current) / 1000)
+      const seconds = Math.floor((Date.now() - started) / 1000)
       if (seconds >= MAX_VOICE_SECONDS) stop()
       else setState({ status: 'recording', seconds })
     }, 250)
-  }, [release, stop])
+  }, [stop])
 
   const cancel = useCallback(() => {
-    if (recorder.current?.state === 'recording') {
-      discard.current = true
-      recorder.current.stop()
-    } else {
-      setState({ status: 'idle' })
-    }
-  }, [])
+    release()
+    setState({ status: 'idle' })
+  }, [release])
 
   useEffect(() => () => { if (noteUrl) URL.revokeObjectURL(noteUrl) }, [noteUrl])
   // Leaving the conversation mid-recording releases the microphone.
-  useEffect(() => () => {
-    discard.current = true
-    if (recorder.current?.state === 'recording') recorder.current.stop()
-    release()
-  }, [release])
+  useEffect(() => () => { release() }, [release])
 
   return { state, start, stop, cancel }
 }

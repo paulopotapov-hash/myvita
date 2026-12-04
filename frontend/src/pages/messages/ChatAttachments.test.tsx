@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -32,16 +32,26 @@ function serve(messages: MessagePublic[] = [message({ id: 'm1', created_at: new 
   })
 }
 
-class FakeRecorder {
-  static isTypeSupported = (type: string) => type === 'audio/webm;codecs=opus'
-  state = 'inactive'
-  ondataavailable: ((event: { data: Blob }) => void) | null = null
-  onstop: (() => void) | null = null
-  start() { this.state = 'recording' }
-  stop() {
-    this.state = 'inactive'
-    this.ondataavailable?.({ data: new Blob(['voz'], { type: 'audio/webm' }) })
-    this.onstop?.()
+/** Web Audio as far as the recorder uses it: the microphone's samples arrive through the processor. */
+class FakeAudioContext {
+  static last: FakeAudioContext | null = null
+  sampleRate = 48_000
+  state = 'running'
+  destination = {}
+  processor: { connect: () => void; disconnect: () => void; onaudioprocess: ((event: unknown) => void) | null } | null = null
+  close = vi.fn(async () => undefined)
+  resume = vi.fn(async () => undefined)
+  constructor() { FakeAudioContext.last = this }
+  createMediaStreamSource() { return { connect: vi.fn(), disconnect: vi.fn() } }
+  createGain() { return { gain: { value: 1 }, connect: vi.fn(), disconnect: vi.fn() } }
+  createScriptProcessor() {
+    this.processor = { connect: vi.fn(), disconnect: vi.fn(), onaudioprocess: null }
+    return this.processor
+  }
+  /** `seconds` of sound from the microphone. */
+  speak(seconds: number) {
+    const samples = new Float32Array(this.sampleRate * seconds).fill(0.25)
+    this.processor?.onaudioprocess?.({ inputBuffer: { getChannelData: () => samples } })
   }
 }
 
@@ -51,7 +61,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn()
   URL.createObjectURL = vi.fn(() => 'blob:preview')
   URL.revokeObjectURL = vi.fn()
-  vi.stubGlobal('MediaRecorder', FakeRecorder)
+  vi.stubGlobal('AudioContext', FakeAudioContext)
   Object.defineProperty(navigator, 'mediaDevices', {
     configurable: true,
     value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [track] })) },
@@ -117,14 +127,18 @@ describe('attachments and voice notes in the chat', () => {
     // With nothing typed the round button records; with text it sends.
     await user.click(within(composer).getByRole('button', { name: 'Gravar mensagem de voz' }))
     expect(await within(composer).findByRole('status')).toHaveTextContent('A gravar…')
+    act(() => FakeAudioContext.last!.speak(1))
     await user.click(within(composer).getByRole('button', { name: 'Parar a gravação' }))
     expect(track.stop).toHaveBeenCalled() // the microphone is released at once
+    expect(FakeAudioContext.last!.close).toHaveBeenCalled()
     expect(within(composer).getByLabelText('Ouvir a gravação antes de enviar')).toBeInTheDocument()
     await user.click(within(composer).getByRole('button', { name: 'Enviar mensagem de voz' }))
     await waitFor(() => expect(calls.some((call) => call.path.endsWith('/attachments'))).toBe(true))
     const upload = calls.find((call) => call.path.endsWith('/attachments'))!.body as Record<string, unknown>
-    expect((upload.file as File).name).toBe('mensagem-de-voz.webm')
-    expect((upload.file as File).type).toBe('audio/webm')
+    // WAV, 16 kHz mono 16-bit: plays in every browser and in the desktop app.
+    expect((upload.file as File).name).toBe('mensagem-de-voz.wav')
+    expect((upload.file as File).type).toBe('audio/wav')
+    expect((upload.file as File).size).toBe(44 + 16_000 * 2)
     expect(upload.duration_seconds).toBe('1')
     await waitFor(() => expect(within(composer).getByRole('button', { name: 'Gravar mensagem de voz' })).toBeInTheDocument())
   })
@@ -139,6 +153,27 @@ describe('attachments and voice notes in the chat', () => {
     await user.click(within(composer).getByRole('button', { name: 'Apagar a gravação' }))
     expect(within(composer).getByRole('button', { name: 'Gravar mensagem de voz' })).toBeInTheDocument()
     expect(calls.some((call) => call.path.endsWith('/attachments'))).toBe(false)
+  })
+
+  it('keeps the mic and explains when this device cannot record', async () => {
+    vi.stubGlobal('AudioContext', undefined)
+    serve()
+    const user = userEvent.setup()
+    renderAt('/patient/mensagens/conv-1', routes)
+    const composer = await screen.findByRole('form', { name: 'Enviar mensagem' })
+    await user.click(within(composer).getByRole('button', { name: 'Gravar mensagem de voz' }))
+    expect(within(composer).getByRole('alert')).toHaveTextContent('Este dispositivo não permite gravar mensagens de voz aqui.')
+  })
+
+  it('offers the file when a voice note cannot be played on this device', async () => {
+    serve([
+      message({ id: 'm2', body: '', created_at: new Date().toISOString(), attachment: { id: 'a-voice', kind: 'audio', filename: 'mensagem-de-voz.webm', content_type: 'audio/webm', file_size: 10, duration_seconds: 75 } }),
+    ])
+    renderAt('/patient/mensagens/conv-1', routes)
+    const list = await screen.findByRole('list', { name: 'Mensagens' })
+    fireEvent.error(await within(list).findByLabelText('Mensagem de voz, 1:15'))
+    expect(within(list).getByText('Não é possível ouvir aqui.')).toBeInTheDocument()
+    expect(within(list).getByRole('button', { name: 'Transferir' })).toBeInTheDocument()
   })
 
   it('shows photos, voice notes and files inside the bubbles', async () => {

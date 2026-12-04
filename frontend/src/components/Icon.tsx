@@ -32,6 +32,7 @@ const PATHS = {
   alert: 'M12 4l9 16H3l9-16zM12 10v4M12 17v.01',
   forward: 'M9 5l7 7-7 7',
   chevronDown: 'M6 9l6 6 6-6',
+  chevronUp: 'M6 15l6-6 6 6',
   camera: 'M4 8a1 1 0 011-1h3l1.5-2h5L16 7h3a1 1 0 011 1v10a1 1 0 01-1 1H5a1 1 0 01-1-1V8zM12 16.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7z',
   note: 'M5 4h10l4 4v12a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1zM8 11h8M8 15h8M8 7h4',
   download: 'M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14',

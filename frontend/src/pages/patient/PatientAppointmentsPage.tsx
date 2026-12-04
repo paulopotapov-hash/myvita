@@ -7,19 +7,34 @@ import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
 import { FormMessage } from '../../components/FormMessage'
 import { Icon } from '../../components/Icon'
+import { PatientAgenda } from '../../components/scheduling/PatientAgenda'
 import { WaitlistOffersPanel } from '../../components/scheduling/WaitlistOffersPanel'
 import { LoadingSpinner } from '../../components/LoadingSpinner'
 import { useAppointments } from '../../hooks/useClinicData'
-import { formatClinicDay, formatClinicTime } from '../../lib/clinicTime'
+import { clinicDateKey, clinicToday, formatClinicDay, formatClinicTime } from '../../lib/clinicTime'
 import { isUpcoming } from '../../lib/appointments'
 import { toUserMessage } from '../../lib/errorMessages'
 import type { AppointmentPatientView } from '../../types/api'
 
 type Tab = 'upcoming' | 'past'
+type View = 'list' | 'agenda'
 
-/** "As minhas consultas": upcoming and past appointments, booking, and pending requests. */
+const VIEWS: Array<[View, string, 'menu' | 'calendar']> = [['list', 'Lista', 'menu'], ['agenda', 'Agenda', 'calendar']]
+
+/**
+ * "As minhas consultas": upcoming and past appointments, booking, and pending requests.
+ * The appointments show as a list (upcoming / past) or on a month agenda; the choice is
+ * kept in the address (?vista=agenda), never in browser storage.
+ */
 export function PatientAppointmentsPage() {
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
+  const view: View = params.get('vista') === 'agenda' ? 'agenda' : 'list'
+  const setView = (next: View) => setParams((current) => {
+    const updated = new URLSearchParams(current)
+    if (next === 'agenda') updated.set('vista', 'agenda')
+    else updated.delete('vista')
+    return updated
+  }, { replace: true })
   const requested = (useLocation().state as { requested?: boolean } | null)?.requested === true
   const appointments = useAppointments()
   const [tab, setTab] = useState<Tab>('upcoming')
@@ -63,23 +78,49 @@ export function PatientAppointmentsPage() {
       <WaitlistOffersPanel />
 
       <div className="flex flex-col gap-4">
-        <div role="tablist" aria-label="Consultas" className="inline-flex w-fit gap-1 rounded-full bg-slate-100 p-1">
-          {([['upcoming', `Próximas (${upcoming.length})`], ['past', 'Passadas']] as Array<[Tab, string]>).map(([key, label]) => (
-            <button
-              key={key}
-              id={`appointments-tab-${key}`}
-              type="button"
-              role="tab"
-              aria-selected={tab === key}
-              aria-controls="appointments-panel"
-              onClick={() => setTab(key)}
-              className={`min-h-10 rounded-full px-5 text-[0.9375rem] font-semibold ${tab === key ? 'bg-white text-slate-900 shadow-[0_1px_3px_rgba(0,0,0,0.1)]' : 'text-slate-600 hover:text-slate-900'}`}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {view === 'list' ? (
+            <div role="tablist" aria-label="Consultas" className="inline-flex w-fit gap-1 rounded-full bg-slate-100 p-1">
+              {([['upcoming', `Próximas (${upcoming.length})`], ['past', 'Passadas']] as Array<[Tab, string]>).map(([key, label]) => (
+                <button
+                  key={key}
+                  id={`appointments-tab-${key}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === key}
+                  aria-controls="appointments-panel"
+                  onClick={() => setTab(key)}
+                  className={`min-h-10 rounded-full px-5 text-[0.9375rem] font-semibold ${tab === key ? 'bg-white text-slate-900 shadow-[0_1px_3px_rgba(0,0,0,0.1)]' : 'text-slate-600 hover:text-slate-900'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : <span />}
+          <div role="group" aria-label="Ver as consultas em" className="inline-flex w-fit gap-1 rounded-full bg-slate-100 p-1">
+            {VIEWS.map(([key, label, icon]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={view === key}
+                onClick={() => setView(key)}
+                className={`inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-[0.9375rem] font-semibold ${view === key ? 'bg-white text-slate-900 shadow-[0_1px_3px_rgba(0,0,0,0.1)]' : 'text-slate-600 hover:text-slate-900'}`}
+              >
+                <Icon name={icon} className="h-4 w-4" />
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
+        {view === 'agenda' && appointments.data && (
+          <PatientAgenda appointments={visible} today={clinicToday(now)} firstDay={next ? clinicDateKey(next.scheduled_at) : clinicToday(now)} />
+        )}
+        {view === 'agenda' && appointments.isLoading && <LoadingSpinner label="A carregar as consultas…" />}
+        {view === 'agenda' && appointments.isError && <ErrorState message={toUserMessage(appointments.error)} onRetry={() => appointments.refetch()} />}
+        {view === 'agenda' && cancelledCount > 0 && <ShowCancelled checked={showCancelled} onChange={setShowCancelled} count={cancelledCount} />}
+
+        {view === 'list' && (
         <section id="appointments-panel" role="tabpanel" aria-labelledby={`appointments-tab-${tab}`} className="flex flex-col">
           {appointments.isLoading && <LoadingSpinner label="A carregar as consultas…" />}
           {appointments.isError && <ErrorState message={toUserMessage(appointments.error)} onRetry={() => appointments.refetch()} />}
@@ -109,17 +150,22 @@ export function PatientAppointmentsPage() {
               ))}
             </ul>
           )}
-          {cancelledCount > 0 && (
-            <label className="mt-3 flex min-h-11 w-fit items-center gap-2 text-sm text-slate-600">
-              <input type="checkbox" checked={showCancelled} onChange={(event) => setShowCancelled(event.target.checked)} className="h-4 w-4 accent-teal-700" />
-              Mostrar consultas canceladas ({cancelledCount})
-            </label>
-          )}
+          {cancelledCount > 0 && <ShowCancelled checked={showCancelled} onChange={setShowCancelled} count={cancelledCount} />}
         </section>
+        )}
       </div>
 
       <AppointmentRequestsPanel />
     </div>
+  )
+}
+
+function ShowCancelled({ checked, onChange, count }: { checked: boolean; onChange: (value: boolean) => void; count: number }) {
+  return (
+    <label className="mt-3 flex min-h-11 w-fit items-center gap-2 text-sm text-slate-600">
+      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className="h-4 w-4 accent-teal-700" />
+      Mostrar consultas canceladas ({count})
+    </label>
   )
 }
 

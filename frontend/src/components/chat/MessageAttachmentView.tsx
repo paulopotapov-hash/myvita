@@ -27,6 +27,7 @@ export function MessageAttachmentView({ conversationId, attachment }: { conversa
   const { url, isError } = useAttachmentUrl(conversationId, attachment.id, media)
   const [downloading, setDownloading] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [unplayable, setUnplayable] = useState(false)
 
   if (attachment.kind === 'image') {
     if (isError) return <p className="text-sm text-red-700">Não foi possível abrir a fotografia.</p>
@@ -39,13 +40,41 @@ export function MessageAttachmentView({ conversationId, attachment }: { conversa
     )
   }
 
+  const download = async () => {
+    setDownloading(true)
+    setFailed(false)
+    try {
+      const { blob } = await messagesService.attachment(conversationId, attachment.id)
+      saveBlob(blob, attachment.filename)
+    } catch {
+      setFailed(true)
+    } finally {
+      setDownloading(false)
+    }
+  }
+
   if (attachment.kind === 'audio') {
     if (isError) return <p className="text-sm text-red-700">Não foi possível abrir a mensagem de voz.</p>
     return (
       <div className="flex min-w-60 items-center gap-2 py-0.5">
         <Icon name="mic" className="h-5 w-5 shrink-0 text-teal-700" />
-        {url ? (
-          <audio controls src={url} preload="metadata" aria-label={`Mensagem de voz, ${formatDuration(attachment.duration_seconds ?? 0)}`} className="h-9 min-w-0 flex-1" />
+        {unplayable ? (
+          // A format this device cannot play (e.g. WebM in the desktop app): offer the file instead.
+          <span className="flex min-w-0 flex-1 items-center justify-between gap-2 text-sm text-slate-600">
+            {failed ? 'Não foi possível transferir.' : 'Não é possível ouvir aqui.'}
+            <button type="button" onClick={download} disabled={downloading} className="shrink-0 font-semibold text-teal-700 hover:underline disabled:opacity-60">
+              Transferir
+            </button>
+          </span>
+        ) : url ? (
+          <audio
+            controls
+            src={url}
+            preload="metadata"
+            onError={() => setUnplayable(true)}
+            aria-label={`Mensagem de voz, ${formatDuration(attachment.duration_seconds ?? 0)}`}
+            className="h-9 min-w-0 flex-1"
+          />
         ) : (
           <span className="h-9 flex-1 animate-pulse rounded-full bg-slate-200" aria-label="A carregar a mensagem de voz" />
         )}
@@ -58,18 +87,7 @@ export function MessageAttachmentView({ conversationId, attachment }: { conversa
     <button
       type="button"
       disabled={downloading}
-      onClick={async () => {
-        setDownloading(true)
-        setFailed(false)
-        try {
-          const { blob } = await messagesService.attachment(conversationId, attachment.id)
-          saveBlob(blob, attachment.filename)
-        } catch {
-          setFailed(true)
-        } finally {
-          setDownloading(false)
-        }
-      }}
+      onClick={download}
       className="mb-1 flex w-64 max-w-full items-center gap-3 rounded-lg bg-slate-900/5 px-3 py-2 text-left hover:bg-slate-900/10 disabled:opacity-60"
     >
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-rose-100 text-rose-700">

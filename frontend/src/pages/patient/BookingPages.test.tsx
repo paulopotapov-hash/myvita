@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../lib/apiClient'
+import { formatClinicTime } from '../../lib/clinicTime'
 import { BookingFlowPage } from './BookingFlowPage'
 import { PatientAppointmentDetailPage } from './PatientAppointmentDetailPage'
 import { PatientAppointmentsPage } from './PatientAppointmentsPage'
@@ -144,6 +145,36 @@ describe('As minhas consultas', () => {
     await user.click(screen.getByRole('tab', { name: 'Passadas' }))
     expect(within(screen.getByRole('tabpanel')).getByRole('link')).toHaveAttribute('href', '/patient/consultas/old')
     expect(screen.getByRole('region', { name: 'Pedidos de consulta' })).toBeInTheDocument()
+  })
+
+  it('shows the same appointments on a month agenda, and back as a list', async () => {
+    // Same day, so both are in the month the agenda opens on.
+    h.appointments = [appointment('up', 5, 'confirmed'), appointment('gone', 5, 'cancelled', 'Consulta de rotina', { scheduled_at: iso(5, 15) })]
+    const user = userEvent.setup()
+    renderAt('/patient/consultas')
+    const views = screen.getByRole('group', { name: 'Ver as consultas em' })
+    expect(within(views).getByRole('button', { name: 'Lista' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(within(views).getByRole('button', { name: 'Agenda' }))
+
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
+    const agenda = screen.getByRole('region', { name: /^Agenda de / })
+    // Opens on the next appointment's month; its day says how many there are; cancelled stay hidden.
+    const link = within(agenda).getByRole('link', { name: new RegExp(`${formatClinicTime(iso(5, 10))}.*com Dra\\. Rita`) })
+    expect(link).toHaveAttribute('href', '/patient/consultas/up')
+    expect(link.closest('td')).toHaveAttribute('aria-label', expect.stringMatching(/1 consulta$/))
+    expect(within(agenda).getAllByRole('link')).toHaveLength(1)
+    await user.click(screen.getByRole('checkbox', { name: /Mostrar consultas canceladas/ }))
+    expect(within(screen.getByRole('region', { name: /^Agenda de / })).getAllByRole('link')).toHaveLength(2)
+
+    await user.click(within(views).getByRole('button', { name: 'Lista' }))
+    expect(screen.getByRole('tabpanel')).toBeInTheDocument()
+  })
+
+  it('opens the agenda from its address', () => {
+    h.appointments = [appointment('up', 5, 'confirmed')]
+    renderAt('/patient/consultas?vista=agenda')
+    expect(screen.getByRole('region', { name: /^Agenda de / })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Agenda' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('opens old "?consulta=" links on the appointment page', () => {

@@ -33,7 +33,9 @@ _ALLOWED = {
     "png": (MessageAttachmentKind.IMAGE, "image/png", lambda data: data.startswith(b"\x89PNG\r\n\x1a\n")),
     "jpg": (MessageAttachmentKind.IMAGE, "image/jpeg", lambda data: data.startswith(b"\xff\xd8\xff")),
     "jpeg": (MessageAttachmentKind.IMAGE, "image/jpeg", lambda data: data.startswith(b"\xff\xd8\xff")),
-    # Voice notes as browsers record them: WebM/Opus (Chromium), MP4/AAC (Safari, WebKit), Ogg.
+    # Voice notes: WAV (what the app records now: plays in every browser and the desktop app),
+    # and as browsers' own recorders save them: WebM/Opus (Chromium), MP4/AAC (Safari), Ogg.
+    "wav": (MessageAttachmentKind.AUDIO, "audio/wav", lambda data: data[:4] == b"RIFF" and data[8:12] == b"WAVE"),
     "webm": (MessageAttachmentKind.AUDIO, "audio/webm", lambda data: data.startswith(b"\x1a\x45\xdf\xa3")),
     "m4a": (MessageAttachmentKind.AUDIO, "audio/mp4", _is_mp4),
     "mp4": (MessageAttachmentKind.AUDIO, "audio/mp4", _is_mp4),

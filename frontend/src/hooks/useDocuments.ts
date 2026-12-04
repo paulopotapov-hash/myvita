@@ -1,6 +1,6 @@
-import { useEffect, useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { documentsService } from '../services/documents'
+import { useObjectUrl } from './useObjectUrl'
 
 export function usePatientDocuments(patientId: string, page: number, pageSize: number) {
   return useQuery({
@@ -44,7 +44,6 @@ export function useDocumentViewUrl(documentId: string) {
     gcTime: 60_000,
     retry: false,
   })
-  const url = useMemo(() => (query.data ? URL.createObjectURL(query.data) : null), [query.data])
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
+  const url = useObjectUrl(query.data)
   return { url, isLoading: query.isLoading, isError: query.isError, error: query.error }
 }

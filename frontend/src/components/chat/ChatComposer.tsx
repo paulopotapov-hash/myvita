@@ -8,7 +8,7 @@ import { MESSAGE_MAX_LENGTH } from '../../types/api'
 import { Icon } from '../Icon'
 import { AttachmentMenu, PendingAttachmentCard } from './ComposerAttachments'
 import type { PendingAttachment } from './attachmentRules'
-import { canRecordVoice, formatDuration, useVoiceRecorder } from './useVoiceRecorder'
+import { formatDuration, useVoiceRecorder } from './useVoiceRecorder'
 
 const MAX_HEIGHT = 160 // about five lines, then the field scrolls
 
@@ -90,7 +90,8 @@ export function ChatComposer({ conversationId, enterToSend = false, embedded = f
   const error = validationError
     ?? (voice.state.status === 'error' ? voice.state.message : null)
     ?? (failure ? (refused ? (failure as ApiError).detail ?? INACTIVE_CONVERSATION_MESSAGE : toUserMessage(failure)) : null)
-  const showMic = !trimmed && !pending && canRecordVoice()
+  // Nothing to send yet: the round button records (it explains itself if the device cannot).
+  const showMic = !trimmed && !pending
   const nearLimit = body.length > MESSAGE_MAX_LENGTH - 500
 
   return (
@@ -153,6 +154,7 @@ export function ChatComposer({ conversationId, enterToSend = false, embedded = f
           onChange={(event) => {
             setBody(event.target.value)
             if (validationError) setValidationError(null)
+            if (voice.state.status === 'error') voice.cancel()
           }}
           onKeyDown={onKeyDown}
           maxLength={MESSAGE_MAX_LENGTH}

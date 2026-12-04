@@ -19,6 +19,7 @@ PDF = b"%PDF-1.4\nresultado\n%%EOF\n"
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 WEBM = b"\x1a\x45\xdf\xa3" + b"\x00" * 64
 M4A = b"\x00\x00\x00\x18ftypM4A " + b"\x00" * 64
+WAV = b"RIFF\x24\x00\x00\x00WAVEfmt " + b"\x00" * 64
 
 
 @pytest.fixture(autouse=True)
@@ -121,6 +122,7 @@ def test_strangers_cannot_send_or_open(client: TestClient, tenant: Tenant, tmp_p
         ("voz.webm", WEBM, "audio/webm", {"duration_seconds": 301}, 422),  # at most 5 minutes
         ("foto.png", PNG, "image/png", {"duration_seconds": 3}, 422),  # only voice notes have one
         ("vazio.pdf", b"", "application/pdf", {}, 422),
+        ("voz.wav", b"RIFF\x00\x00\x00\x00AVI " + b"\x00" * 8, "audio/wav", {"duration_seconds": 2}, 422),  # RIFF, not WAVE
     ],
 )
 def test_uploads_are_checked(client: TestClient, tenant: Tenant, tmp_path, name, data, content_type, form, status):
@@ -134,10 +136,14 @@ def test_safari_recordings_and_size_limit(client: TestClient, tenant: Tenant, mo
     conversation = _conversation(client, tenant)
     h = tenant.act(client, "patient")
     assert _send(client, h, conversation, "voz.m4a", M4A, "audio/mp4", duration_seconds=3).status_code == 201
+    # What the app records now: WAV, which every browser and the desktop app play.
+    wav = _send(client, h, conversation, "mensagem-de-voz.wav", WAV, "audio/wav", duration_seconds=4)
+    assert wav.status_code == 201, wav.text
+    assert (wav.json()["attachment"]["kind"], wav.json()["attachment"]["content_type"]) == ("audio", "audio/wav")
     monkeypatch.setattr(settings, "DOCUMENT_MAX_UPLOAD_BYTES", 1024)
     too_big = _send(client, h, conversation, "grande.pdf", PDF + b"x" * 2048, "application/pdf")
     assert too_big.status_code == 413
-    assert len(_stored(tmp_path)) == 1
+    assert len(_stored(tmp_path)) == 2
 
 
 def test_a_record_document_is_attached_by_reference(client: TestClient, tenant: Tenant, tmp_path):
