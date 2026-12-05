@@ -203,6 +203,23 @@ class BookableProfessional(BaseModel):
     full_name: str
     # The patient already had an appointment with them (listed first).
     known: bool
+    # Their profile photo (opaque id, as in the patient's appointments), or None.
+    photo_id: uuid.UUID | None = None
+
+
+class KnownProfessionalOut(BaseModel):
+    """'Marcar com quem já conheces': a professional the patient already saw, the type of that
+    appointment and the first free slot (None for a type booked by request, or when full)."""
+
+    staff_id: uuid.UUID
+    full_name: str
+    photo_id: uuid.UUID | None
+    specialty: str | None
+    appointment_type_id: uuid.UUID
+    appointment_type: str
+    duration_minutes: int
+    booking_mode: BookingMode
+    next_slot: SlotOut | None
 
 
 class BookingIn(RequestModel):

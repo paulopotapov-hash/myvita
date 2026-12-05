@@ -14,7 +14,7 @@ from app.core.security import get_current_user
 from app.models import AppointmentType, AuditAction, AuditResult, ScheduleAbsence, User, UserRole
 from app.modules.appointments.schemas import AppointmentPatientView
 from app.modules.appointments.views import patient_views
-from app.modules.scheduling import bookings, changes, service
+from app.modules.scheduling import bookings, changes, quick, service
 from app.modules.scheduling.audit import audit_auto_assignment, audit_released_assignment, audit_scheduling
 from app.modules.scheduling.availability import TZ, free_slots, patient_busy_intervals
 from app.modules.scheduling.eligibility import bookable_professionals, own_patient
@@ -30,6 +30,7 @@ from app.modules.scheduling.schemas import (
     BookingIn,
     BookingSettingsOut,
     BookingSettingsUpdate,
+    KnownProfessionalOut,
     ProfessionalOut,
     ProfessionalUpdate,
     RescheduleIn,
@@ -355,9 +356,41 @@ def bookable_professionals_for_type(
 ) -> list[BookableProfessional]:
     """Professionals with a schedule for this type; for a patient, known ones first and
     without those who do not accept new patients (unless already known)."""
+    eligible = bookings.bookable_for_patient(db, user, appointment_type_id)
+    photos = quick.photo_ids(db, [staff.id for staff, _name, _known in eligible])
     return [
-        BookableProfessional(id=staff.id, full_name=name, known=known)
-        for staff, name, known in bookings.bookable_for_patient(db, user, appointment_type_id)
+        BookableProfessional(id=staff.id, full_name=name, known=known, photo_id=photos.get(staff.id))
+        for staff, name, known in eligible
+    ]
+
+
+@router.get("/known-professionals", response_model=list[KnownProfessionalOut])
+def known_professionals(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> list[KnownProfessionalOut]:
+    """The patient's own professionals (most recent first) with the next free slot of each."""
+    if user.role != UserRole.PATIENT:
+        return []
+    return [
+        KnownProfessionalOut(
+            staff_id=item.staff_id,
+            full_name=item.full_name,
+            photo_id=item.photo_id,
+            specialty=item.specialty,
+            appointment_type_id=item.appointment_type.id,
+            appointment_type=item.appointment_type.name,
+            duration_minutes=item.appointment_type.duration_minutes,
+            booking_mode=item.appointment_type.booking_mode,
+            next_slot=(
+                SlotOut(
+                    starts_at=item.next_slot.starts_at,
+                    ends_at=item.next_slot.ends_at,
+                    staff_id=item.next_slot.staff_id,
+                    staff_name=item.full_name,
+                )
+                if item.next_slot
+                else None
+            ),
+        )
+        for item in quick.known_professionals(db, user)
     ]
 
 

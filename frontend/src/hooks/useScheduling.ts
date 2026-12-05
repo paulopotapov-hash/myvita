@@ -45,6 +45,10 @@ export function useBookableProfessionals(typeId: string) {
   })
 }
 
+export function useKnownProfessionals() {
+  return useQuery({ queryKey: [...KEY, 'known'], queryFn: ({ signal }) => schedulingService.knownProfessionals(signal) })
+}
+
 /** The patient's booking: on success the appointment lists and the slots are refreshed. */
 export function useBook() {
   const client = useQueryClient()

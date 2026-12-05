@@ -10,6 +10,7 @@ import type {
   BookingMode,
   BookingSettings,
   BookingSettingsOut,
+  KnownProfessional,
   Professional,
   ScheduleRule,
   Slot,
@@ -51,6 +52,8 @@ export const schedulingService = {
 
   bookableProfessionals: (typeId: string, signal?: AbortSignal) =>
     api.get<BookableProfessional[]>(`${BASE}/bookable-professionals?${q({ appointment_type_id: typeId })}`, signal),
+  /** The patient's own professionals (most recent first) with the next free slot of each. */
+  knownProfessionals: (signal?: AbortSignal) => api.get<KnownProfessional[]>(`${BASE}/known-professionals`, signal),
   /** The patient's own booking; the server re-checks the slot and answers 409 if it was taken. */
   book: (payload: BookingRequest) => api.post<AppointmentPatientView>(`${BASE}/bookings`, payload),
 

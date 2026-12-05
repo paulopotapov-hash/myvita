@@ -17,6 +17,8 @@ const h = vi.hoisted(() => ({
   refetchSlots: vi.fn(),
   slots: [] as unknown[],
   professionals: [] as unknown[],
+  known: [] as unknown[],
+  refetchKnown: vi.fn(),
   slotArgs: [] as unknown[][],
   rescheduleSlotArgs: [] as unknown[][],
   cancel: vi.fn(),
@@ -62,6 +64,7 @@ vi.mock('../../hooks/useScheduling', () => ({
     h.slotArgs.push(args)
     return { data: args[0] ? h.slots : undefined, isLoading: false, isError: false, refetch: h.refetchSlots }
   },
+  useKnownProfessionals: () => ({ data: h.known, refetch: h.refetchKnown }),
   useBook: () => ({ mutate: h.book, isPending: false }),
   useCancelBooking: () => ({ mutate: h.cancel, isPending: false }),
   useConfirmBooking: () => ({ mutate: h.confirm, isPending: false }),
@@ -111,6 +114,8 @@ beforeEach(() => {
   h.appointments = []
   h.book.mockReset()
   h.refetchSlots.mockReset()
+  h.refetchKnown.mockReset()
+  h.known = []
   h.slotArgs = []
   h.rescheduleSlotArgs = []
   h.cancel.mockReset()
@@ -186,26 +191,22 @@ describe('As minhas consultas', () => {
 })
 
 describe('Marcar consulta', () => {
-  it('goes through the five steps and books "Qualquer disponível"', async () => {
+  it('books the next free slot of a professional already seen in one tap and a confirmation', async () => {
     const user = userEvent.setup()
+    const slot = h.slots[0] as { starts_at: string }
+    h.known = [{
+      staff_id: 'd-known', full_name: 'Dra. Rita', photo_id: null, specialty: 'Medicina Geral', appointment_type_id: 't-gp',
+      appointment_type: 'Consulta de rotina', duration_minutes: 30, booking_mode: 'direct', next_slot: h.slots[0],
+    }]
     renderAt('/patient/consultas/marcar')
-    expect(screen.getByText('Passo 1 de 5')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /Consulta de rotina/ }))
-    expect(screen.getByRole('heading', { level: 2, name: 'Especialidade' })).toHaveFocus()
-    await user.click(screen.getByRole('button', { name: /Pediatria/ }))
-    // Known professionals first, and the "any" option.
-    const options = within(screen.getByRole('region', { name: 'Profissional' })).getAllByRole('listitem').map((item) => item.textContent)
-    expect(options).toEqual(['Qualquer disponívelMostra os horários de todos os profissionais', 'Dra. RitaJá tiveste consulta', 'Dr. Rui'])
-    await user.click(screen.getByRole('button', { name: /Qualquer disponível/ }))
-    expect(h.slotArgs.at(-1)?.[0]).toBe('t-ped')
-    expect(h.slotArgs.at(-1)?.[3]).toBeUndefined()
-    await user.click(screen.getAllByRole('button', { name: /Dr\. Rui/ })[0])
-    expect(screen.getByText('Passo 5 de 5')).toBeInTheDocument()
-    expect(screen.getByText('Rua Sintética, 1')).toBeInTheDocument()
-    expect(screen.getByText(/até 24 horas antes/)).toBeInTheDocument()
-    await user.type(screen.getByLabelText('Motivo da consulta (opcional)'), 'Febre')
-    await user.click(screen.getByRole('button', { name: 'Confirmar marcação' }))
-    expect(h.book).toHaveBeenCalledWith({ appointment_type_id: 't-ped', starts_at: h.slots[1] && (h.slots[1] as { starts_at: string }).starts_at, reason: 'Febre' }, expect.any(Object))
+    const known = screen.getByRole('region', { name: 'Com quem já conheces' })
+    await user.click(within(known).getByRole('button', { name: /^Marcar com Dra\. Rita:/ }))
+    const drawer = screen.getByRole('dialog', { name: 'Confirmar marcação' })
+    expect(within(drawer).getByText('Rua Sintética, 1')).toBeInTheDocument()
+    expect(within(drawer).getByText(/até 24 horas antes/)).toBeInTheDocument()
+    await user.type(within(drawer).getByLabelText('Motivo da consulta (opcional)'), 'Febre')
+    await user.click(within(drawer).getByRole('button', { name: 'Confirmar marcação' }))
+    expect(h.book).toHaveBeenCalledWith({ appointment_type_id: 't-gp', staff_id: 'd-known', starts_at: slot.starts_at, reason: 'Febre' }, expect.any(Object))
     // Never shown as booked before the server answers; then the appointment page.
     expect(screen.getByTestId('location')).toHaveTextContent('/patient/consultas/marcar')
     const [, callbacks] = h.book.mock.calls[0] as [unknown, { onSuccess: (value: { id: string }) => void }]
@@ -213,39 +214,62 @@ describe('Marcar consulta', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/patient/consultas/new-id')
   })
 
-  it('goes back to the refreshed slots when the slot was taken meanwhile', async () => {
+  it('shows the free times of every professional as cards once a type is chosen, on one page', async () => {
     const user = userEvent.setup()
     renderAt('/patient/consultas/marcar')
-    await user.click(screen.getByRole('button', { name: /Consulta de rotina/ }))
-    await user.click(screen.getByRole('button', { name: /Medicina Geral/ }))
-    await user.click(screen.getByRole('button', { name: /Dra\. Rita/ }))
+    expect(screen.queryByRole('region', { name: 'Com quem já conheces' })).not.toBeInTheDocument()
+    expect(h.slotArgs.every((args) => !args[0])).toBe(true)
+    // The same name in two specialties says which is which.
+    await user.click(screen.getByRole('button', { name: 'Consulta de rotina · Pediatria' }))
+    expect(h.slotArgs.at(-1)?.[0]).toBe('t-ped')
+    expect(h.slotArgs.at(-1)?.[3]).toBeUndefined()
+    const when = screen.getByRole('region', { name: 'Horários livres' })
+    expect(within(when).getByText('Já tiveste consulta')).toBeInTheDocument()
+    await user.click(within(when).getByRole('button', { name: /, Dr\. Rui$/ }))
+    const drawer = screen.getByRole('dialog', { name: 'Confirmar marcação' })
+    expect(within(drawer).getByText('Pediatria')).toBeInTheDocument()
+    await user.click(within(drawer).getByRole('button', { name: 'Confirmar marcação' }))
+    expect(h.book).toHaveBeenCalledWith(
+      { appointment_type_id: 't-ped', staff_id: 'd-new', starts_at: (h.slots[1] as { starts_at: string }).starts_at },
+      expect.any(Object),
+    )
+    // One professional only.
+    await user.click(within(screen.getByRole('group', { name: 'Profissional' })).getByRole('button', { name: 'Dra. Rita' }))
     expect(h.slotArgs.at(-1)?.[3]).toBe('d-known')
-    await user.click(screen.getAllByRole('button', { name: /,/ })[0])
+  })
+
+  it('opens with the type and professional from the address ("Outros horários")', () => {
+    renderAt('/patient/consultas/marcar?tipo=t-gp&profissional=d-known')
+    expect(screen.getByRole('button', { name: 'Consulta de rotina · Medicina Geral' })).toHaveAttribute('aria-pressed', 'true')
+    expect(h.slotArgs.at(-1)?.slice(0, 1)).toEqual(['t-gp'])
+    expect(h.slotArgs.at(-1)?.[3]).toBe('d-known')
+  })
+
+  it('goes back to the refreshed slots when the slot was taken meanwhile', async () => {
+    const user = userEvent.setup()
+    renderAt('/patient/consultas/marcar?tipo=t-gp')
+    await user.click(screen.getAllByRole('button', { name: /, Dra\. Rita$/ })[0])
     await user.click(screen.getByRole('button', { name: 'Confirmar marcação' }))
     const [, callbacks] = h.book.mock.calls[0] as [unknown, { onError: (error: unknown) => void }]
     act(() => callbacks.onError(new ApiError(409, 'x', { detail: 'Este horário já não está disponível. Escolhe outro.' })))
-    expect(screen.getByText('Passo 4 de 5')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveTextContent('Este horário já não está disponível. Escolhe outro.')
     expect(h.refetchSlots).toHaveBeenCalled()
+    expect(h.refetchKnown).toHaveBeenCalled()
   })
 
-  it('turns "só por pedido" types into a request with preferences (step 4) and a summary', async () => {
+  it('turns "só por pedido" types into a request with preferences, on the same page', async () => {
     const user = userEvent.setup()
     renderAt('/patient/consultas/marcar')
-    await user.click(screen.getByRole('button', { name: /Primeira consulta/ }))
-    await user.click(screen.getByRole('button', { name: /Medicina Geral/ }))
-    expect(screen.getByRole('heading', { level: 2, name: 'Profissional' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /Dr\. Rui/ }))
-    expect(screen.getByRole('heading', { level: 2, name: 'Preferências' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Primeira consulta · por pedido' }))
+    expect(screen.getByRole('heading', { level: 2, name: 'Pedido de consulta' })).toBeInTheDocument()
     expect(h.slotArgs.every((args) => !args[0])).toBe(true)
+    await user.click(within(screen.getByRole('group', { name: 'Profissional' })).getByRole('button', { name: 'Dr. Rui' }))
     const form = screen.getByRole('form', { name: 'Preferências para a consulta' })
     await user.click(within(form).getByRole('checkbox', { name: 'Terça' }))
     await user.click(within(form).getByRole('radio', { name: 'Tarde' }))
     await user.type(within(form).getByLabelText('Motivo da consulta (opcional)'), 'Primeira vez')
-    await user.click(within(form).getByRole('button', { name: 'Continuar' }))
-    expect(screen.getByText('Passo 5 de 5')).toBeInTheDocument()
-    expect(screen.getByText(/terça · tarde/)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Enviar pedido' }))
+    await user.click(within(form).getByRole('button', { name: 'Enviar pedido' }))
     expect(h.ask).toHaveBeenCalledWith(expect.objectContaining({
       appointment_type_id: 't-req', staff_id: 'd-new', preferred_weekdays: [1], preferred_period: 'afternoon', reason: 'Primeira vez',
       preferred_from: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),

@@ -84,6 +84,23 @@ export interface BookableProfessional {
   full_name: string
   /** The patient already had an appointment with them (listed first). */
   known: boolean
+  /** Opaque photo id (see staffPhotoImageUrl), or null. */
+  photo_id?: string | null
+}
+
+/** "Marcar com quem já conheces": a professional the patient already saw and their next free slot. */
+export interface KnownProfessional {
+  staff_id: string
+  full_name: string
+  /** Opaque photo id (see staffPhotoImageUrl), or null. */
+  photo_id: string | null
+  specialty: string | null
+  appointment_type_id: string
+  appointment_type: string
+  duration_minutes: number
+  booking_mode: BookingMode
+  /** Null for a type booked by request, or when nothing is free within the horizon. */
+  next_slot: Slot | null
 }
 
 export interface BookingRequest {
