@@ -21,7 +21,7 @@ import { toUserMessage } from '../../lib/errorMessages'
 import { appointmentRequestsService } from '../../services/appointmentRequests'
 import type { AppointmentRequestCreate } from '../../types/api'
 import type { AppointmentTypeOption, Slot } from '../../types/scheduling'
-import { Chip, ConfirmBookingDrawer, KnownProfessionals, SlotsByProfessional } from './booking/bookingParts'
+import { Chip, ConfirmBookingDrawer, KnownProfessionals, SlotsByProfessional, TypePicker } from './booking/bookingParts'
 
 const WINDOW_DAYS = 14
 const ANY = ''
@@ -121,16 +121,22 @@ export function BookingFlowPage() {
         {types.isLoading && <LoadingSpinner />}
         {types.isError && <ErrorState message={toUserMessage(types.error)} onRetry={() => types.refetch()} />}
         {types.data && activeTypes.length === 0 && <EmptyState title="Ainda não há consultas para marcar online" description="Contacta a clínica." />}
-        <div className="flex flex-wrap gap-2">
-          {activeTypes.map((item) => (
-            <Chip key={item.id} selected={item.id === typeId} onClick={() => choose(item.id)}>
-              {item.name}
-              {repeatedNames.has(item.name) && ` · ${specialtyName.get(item.specialty_id) ?? ''}`}
-              {item.booking_mode === 'request' && <>{' '}<span className="font-normal opacity-80">· por pedido</span></>}
-            </Chip>
-          ))}
-        </div>
-        {type && <p className="text-sm text-slate-500">{type.duration_minutes} minutos{specialtyName.get(type.specialty_id) ? ` · ${specialtyName.get(type.specialty_id)}` : ''}</p>}
+        {activeTypes.length > 0 && (
+          <TypePicker
+            selectedId={typeId}
+            onChoose={(id) => choose(id)}
+            options={activeTypes.map((item) => ({
+              id: item.id,
+              label: repeatedNames.has(item.name) ? `${item.name} · ${specialtyName.get(item.specialty_id) ?? ''}` : item.name,
+              // The specialty only when the name does not already say it ("Consulta de Dermatologia").
+              detail: [
+                `${item.duration_minutes} minutos`,
+                item.name.toLowerCase().includes((specialtyName.get(item.specialty_id) ?? '').toLowerCase()) ? null : specialtyName.get(item.specialty_id),
+              ].filter(Boolean).join(' · '),
+              byRequest: item.booking_mode === 'request',
+            }))}
+          />
+        )}
       </section>
 
       {type && (

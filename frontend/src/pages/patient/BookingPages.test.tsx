@@ -89,6 +89,12 @@ function appointment(id: string, days: number, status: string, type = 'Consulta 
   }
 }
 
+/** "Tipo de consulta" is one field that opens the list. */
+async function pickType(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(screen.getByRole('button', { name: /^Tipo de consulta:/ }))
+  await user.click(within(screen.getByRole('list', { name: 'Tipos de consulta' })).getByRole('button', { name: new RegExp(`^${name}`) }))
+}
+
 function LocationProbe() {
   const location = useLocation()
   return <output data-testid="location">{location.pathname}</output>
@@ -219,8 +225,10 @@ describe('Marcar consulta', () => {
     renderAt('/patient/consultas/marcar')
     expect(screen.queryByRole('region', { name: 'Com quem já conheces' })).not.toBeInTheDocument()
     expect(h.slotArgs.every((args) => !args[0])).toBe(true)
+    expect(screen.getByRole('button', { name: 'Tipo de consulta: por escolher' })).toHaveAttribute('aria-expanded', 'false')
     // The same name in two specialties says which is which.
-    await user.click(screen.getByRole('button', { name: 'Consulta de rotina · Pediatria' }))
+    await pickType(user, 'Consulta de rotina · Pediatria')
+    expect(screen.queryByRole('list', { name: 'Tipos de consulta' })).not.toBeInTheDocument()
     expect(h.slotArgs.at(-1)?.[0]).toBe('t-ped')
     expect(h.slotArgs.at(-1)?.[3]).toBeUndefined()
     const when = screen.getByRole('region', { name: 'Horários livres' })
@@ -240,7 +248,7 @@ describe('Marcar consulta', () => {
 
   it('opens with the type and professional from the address ("Outros horários")', () => {
     renderAt('/patient/consultas/marcar?tipo=t-gp&profissional=d-known')
-    expect(screen.getByRole('button', { name: 'Consulta de rotina · Medicina Geral' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Tipo de consulta: Consulta de rotina · Medicina Geral' })).toBeInTheDocument()
     expect(h.slotArgs.at(-1)?.slice(0, 1)).toEqual(['t-gp'])
     expect(h.slotArgs.at(-1)?.[3]).toBe('d-known')
   })
@@ -261,7 +269,8 @@ describe('Marcar consulta', () => {
   it('turns "só por pedido" types into a request with preferences, on the same page', async () => {
     const user = userEvent.setup()
     renderAt('/patient/consultas/marcar')
-    await user.click(screen.getByRole('button', { name: 'Primeira consulta · por pedido' }))
+    await pickType(user, 'Primeira consulta')
+    expect(screen.getByRole('button', { name: /^Tipo de consulta: Primeira consulta/ })).toHaveTextContent('por pedido')
     expect(screen.getByRole('heading', { level: 2, name: 'Pedido de consulta' })).toBeInTheDocument()
     expect(h.slotArgs.every((args) => !args[0])).toBe(true)
     await user.click(within(screen.getByRole('group', { name: 'Profissional' })).getByRole('button', { name: 'Dr. Rui' }))
