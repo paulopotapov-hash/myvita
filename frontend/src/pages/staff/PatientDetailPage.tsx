@@ -301,7 +301,7 @@ function ClinicalPatientFile() {
       {canReadClinical && activeSection === 'results' && <div id="patient-panel-results" role="tabpanel" aria-labelledby="patient-tab-results"><ClinicalResultsSection patientId={patient.id} canManage={canWriteClinical} /></div>}
       {canReadClinical && activeSection === 'medications' && <div id="patient-panel-medications" role="tabpanel" aria-labelledby="patient-tab-medications"><MedicationsSection patientId={patient.id} canWrite={canWriteClinical} /></div>}
       {canReadClinical && activeSection === 'documents' && <div id="patient-panel-documents" role="tabpanel" aria-labelledby="patient-tab-documents"><DocumentsSection patientId={patient.id} canManage={canWriteClinical} patientName={patient.full_name} /></div>}
-      {activeSection === 'consents' && <div id="patient-panel-consents" role="tabpanel" aria-labelledby="patient-tab-consents"><ConsentSection patientId={patient.id} canManage={false} /></div>}
+      {activeSection === 'consents' && <div id="patient-panel-consents" role="tabpanel" aria-labelledby="patient-tab-consents"><ConsentSection patientId={patient.id} /></div>}
     </div>
   )
 }

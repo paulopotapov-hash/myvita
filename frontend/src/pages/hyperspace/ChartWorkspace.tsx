@@ -361,7 +361,7 @@ export function ChartPanelContent({ panel, patientId, patientName }: { panel: Ch
     case 'appointments':
       return <ChartAppointments patientId={patientId} />
     case 'consents':
-      return <ConsentSection patientId={patientId} canManage={false} />
+      return <ConsentSection patientId={patientId} />
   }
 }
 

@@ -103,8 +103,8 @@ vi.mock('../../hooks/useConsents', () => ({
       refetch: vi.fn(),
     }
   },
-  useGrantConsent: () => ({ mutate: h.grantMutate, isPending: false }),
-  useRevokeConsent: () => ({ mutate: h.revokeMutate, isPending: false }),
+  useGrantConsent: () => ({ mutateAsync: h.grantMutate, isPending: false }),
+  useRevokeConsent: () => ({ mutateAsync: h.revokeMutate, isPending: false }),
 }))
 
 function renderAt(element: React.ReactElement, path = '/patient') {
@@ -133,24 +133,36 @@ beforeEach(() => {
 })
 
 describe('Os meus consentimentos', () => {
-  it('lets the patient grant and revoke their own consents (real payload shape)', async () => {
+  it('shows the consents as switches, grouped, and records each change', async () => {
     const user = userEvent.setup()
+    h.grantMutate.mockResolvedValue({})
+    h.revokeMutate.mockResolvedValue({})
     renderAt(<PatientConsentsPage />, '/patient/consentimentos')
     expect(screen.getByRole('heading', { level: 1, name: 'Os meus consentimentos' })).toBeInTheDocument()
     expect(h.requested).toContain('consents:patient-1')
+    // No free-text form: the clinic defines each purpose.
+    expect(screen.queryByLabelText('Finalidade')).not.toBeInTheDocument()
+    const required = screen.getByRole('region', { name: 'Necessários para seres acompanhado' })
+    const optional = screen.getByRole('region', { name: 'Opcionais' })
+    const care = within(required).getByRole('switch', { name: 'Cuidados de saúde' })
+    expect(care).toHaveAttribute('aria-checked', 'true')
+    expect(within(required).getByRole('switch', { name: 'Dados de saúde' })).toHaveAttribute('aria-checked', 'false')
 
-    await user.type(screen.getByLabelText('Finalidade'), 'Partilha assistencial')
-    await user.click(screen.getByRole('button', { name: 'Conceder' }))
-    expect(h.grantMutate).toHaveBeenCalledWith(
-      { consent_type: 'treatment', purpose: 'Partilha assistencial' },
-      expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) }),
-    )
+    // Turning on records a consent with the purpose the clinic defined.
+    await user.click(within(optional).getByRole('switch', { name: 'Lembretes e mensagens' }))
+    expect(h.grantMutate).toHaveBeenCalledWith({ consent_type: 'communications', purpose: 'Lembretes de consultas e mensagens da equipa clínica' })
 
-    await user.click(screen.getByRole('button', { name: 'Revogar' }))
-    expect(screen.getByRole('alertdialog', { name: 'Revogar consentimento?' })).toHaveTextContent('histórico')
+    // Turning off one the care depends on asks first, and revokes only after confirming.
+    await user.click(care)
+    const dialog = screen.getByRole('alertdialog', { name: 'Desligar "Cuidados de saúde"?' })
+    expect(dialog).toHaveTextContent('histórico')
     expect(h.revokeMutate).not.toHaveBeenCalled()
-    await user.click(screen.getByRole('button', { name: 'Confirmar revogação' }))
-    expect(h.revokeMutate).toHaveBeenCalledWith('consent-1', expect.objectContaining({ onSuccess: expect.any(Function) }))
+    await user.click(within(dialog).getByRole('button', { name: 'Desligar' }))
+    expect(h.revokeMutate).toHaveBeenCalledWith('consent-1')
+    expect(await screen.findByRole('status')).toHaveTextContent('Cuidados de saúde: desligado.')
+
+    // The history keeps every record.
+    expect(screen.getByText('Histórico (1 registo)')).toBeInTheDocument()
   })
 
   it('shows an error instead of content when the session has no patient identity', () => {
