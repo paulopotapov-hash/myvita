@@ -248,23 +248,32 @@ export function ClinicalResultsSection({ patientId, canManage, patientArea = fal
                 aria-current={linked ? 'true' : undefined}
                 className={`py-4 outline-none ${linked ? '-mx-3 rounded-lg bg-teal-50 px-3 ring-2 ring-teal-600' : ''}`}
               >
-                <div className="flex items-start justify-between gap-3">
-                  <ResultSummary result={result} />
-                  <RowMenu label={`Ações: ${result.title}`}>
-                    <Button variant="secondary" aria-expanded={open} aria-controls={`result-detail-${result.id}`} onClick={() => setOpenId(open ? null : result.id)}>
-                      {open ? 'Fechar' : 'Ver detalhe'}
-                    </Button>
-                    {canManage && result.view === 'staff' && result.status === 'draft' && (
-                      <>
-                        <Button variant="secondary" onClick={() => { setActionMessage(null); setFormMode({ kind: 'edit', result }) }}>Editar</Button>
-                        <Button onClick={() => { setActionMessage(null); setReleasing(result) }}>Disponibilizar</Button>
-                      </>
-                    )}
-                    {/* A released result is never edited: it is corrected by a new result (once; then correct the latest). */}
-                    {canManage && result.view === 'staff' && result.status === 'released' && !result.corrected_by_result_id && (
-                      <Button variant="secondary" onClick={() => { setActionMessage(null); setFormMode({ kind: 'correct', original: result }) }}>Registar correção</Button>
-                    )}
-                  </RowMenu>
+                <div className="flex items-center justify-between gap-3">
+                  {/* The whole row opens and closes the result; the menu keeps only the actions. */}
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    aria-controls={`result-detail-${result.id}`}
+                    onClick={() => setOpenId(open ? null : result.id)}
+                    className="-my-2 flex min-w-0 flex-1 items-center justify-between gap-3 rounded-lg py-2 pr-2 text-left hover:bg-slate-50"
+                  >
+                    <ResultSummary result={result} />
+                    <Icon name="chevronDown" className={`h-5 w-5 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+                  </button>
+                  {canManage && result.view === 'staff' && (result.status === 'draft' || !result.corrected_by_result_id) && (
+                    <RowMenu label={`Ações: ${result.title}`}>
+                      {result.status === 'draft' && (
+                        <>
+                          <Button variant="secondary" onClick={() => { setActionMessage(null); setFormMode({ kind: 'edit', result }) }}>Editar</Button>
+                          <Button onClick={() => { setActionMessage(null); setReleasing(result) }}>Disponibilizar</Button>
+                        </>
+                      )}
+                      {/* A released result is never edited: it is corrected by a new result (once; then correct the latest). */}
+                      {result.status === 'released' && !result.corrected_by_result_id && (
+                        <Button variant="secondary" onClick={() => { setActionMessage(null); setFormMode({ kind: 'correct', original: result }) }}>Registar correção</Button>
+                      )}
+                    </RowMenu>
+                  )}
                 </div>
                 {open && <div id={`result-detail-${result.id}`}><ResultDetail result={result} patientArea={patientArea} /></div>}
               </li>
@@ -380,9 +389,9 @@ function ReportDetail({ report, highlight }: { report: ReportGroup; highlight: s
 function ResultSummary({ result }: { result: ClinicalResultPublic }) {
   const measurement = result.value ? [result.value, result.unit].filter(Boolean).join(' ') : null
   return (
-    <div className="min-w-0">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="font-medium text-slate-900">{result.title}</p>
+    <span className="block min-w-0">
+      <span className="flex flex-wrap items-center gap-2">
+        <span className="font-medium text-slate-900">{result.title}</span>
         {result.view === 'staff' && (
           <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${result.status === 'released' ? 'bg-teal-50 text-teal-800' : 'bg-amber-50 text-amber-800'}`}>
             {result.status === 'released' ? 'Disponibilizado' : 'Rascunho'}
@@ -395,10 +404,10 @@ function ResultSummary({ result }: { result: ClinicalResultPublic }) {
         {result.view === 'staff' && result.corrected_by_result_id && !result.superseded && (
           <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">Correção em rascunho</span>
         )}
-      </div>
-      <p className="text-sm text-slate-600">{RESULT_CATEGORY_LABELS[result.category]} · {formatDate(result.result_date)}</p>
-      {measurement && <p className="text-sm text-slate-700">{measurement}{result.reference_range ? ` (referência: ${result.reference_range})` : ''}</p>}
-    </div>
+      </span>
+      <span className="block text-sm text-slate-600">{RESULT_CATEGORY_LABELS[result.category]} · {formatDate(result.result_date)}</span>
+      {measurement && <span className="block text-sm text-slate-700">{measurement}{result.reference_range ? ` (referência: ${result.reference_range})` : ''}</span>}
+    </span>
   )
 }
 
