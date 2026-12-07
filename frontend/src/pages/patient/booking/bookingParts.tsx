@@ -1,4 +1,3 @@
-import type { UseQueryResult } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Avatar } from '../../../components/Avatar'
 import { Button } from '../../../components/Button'
@@ -10,6 +9,7 @@ import { Icon } from '../../../components/Icon'
 import { LoadingSpinner } from '../../../components/LoadingSpinner'
 import { TextAreaField } from '../../../components/TextAreaField'
 import { clinicDateKey, formatClinicDay, formatClinicShortDay, formatClinicTime } from '../../../lib/clinicTime'
+import type { SlotsResult } from '../../../hooks/useScheduling'
 import { toUserMessage } from '../../../lib/errorMessages'
 import { staffPhotoImageUrl } from '../../../services/staffPhotos'
 import type { AppointmentTypeOption, KnownProfessional, Slot } from '../../../types/scheduling'
@@ -160,7 +160,7 @@ export function KnownProfessionals({ items, onBook, onMore }: {
 
 /** Free slots as one card per professional, each with its next days and times. */
 export function SlotsByProfessional({ slots, known, photos, onSelect, onMore }: {
-  slots: UseQueryResult<Slot[]>
+  slots: SlotsResult
   /** Professionals the patient already saw (marked on their card). */
   known: Set<string>
   photos: Map<string, string | null>
@@ -179,7 +179,7 @@ export function SlotsByProfessional({ slots, known, photos, onSelect, onMore }: 
     <div className="flex flex-col gap-3">
       {slots.isLoading && <LoadingSpinner label="A procurar horários livres…" />}
       {slots.isError && <ErrorState message={toUserMessage(slots.error)} onRetry={() => slots.refetch()} />}
-      {slots.data && slots.data.length === 0 && <EmptyState title="Sem horários livres nestes dias" description={onMore ? 'Procura mais à frente.' : undefined} />}
+      {slots.data && slots.data.length === 0 && !slots.isLoading && <EmptyState title="Sem horários livres nestes dias" description={onMore ? 'Procura mais à frente.' : undefined} />}
       <ul className="flex flex-col gap-3">
         {[...byStaff.entries()].map(([staffId, card]) => {
           const days = [...card.days.values()]
@@ -231,7 +231,7 @@ export function SlotsByProfessional({ slots, known, photos, onSelect, onMore }: 
           )
         })}
       </ul>
-      {onMore && slots.data && <Button variant="secondary" onClick={onMore}>Procurar mais à frente</Button>}
+      {onMore && slots.data && !slots.isLoading && <Button variant="secondary" onClick={onMore}>Procurar mais à frente</Button>}
     </div>
   )
 }

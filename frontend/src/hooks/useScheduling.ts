@@ -1,6 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { dayWindows } from '../lib/clinicTime'
 import { schedulingService } from '../services/scheduling'
-import type { AbsenceKind, AppointmentTypeOption, BookingMode, BookingRequest, BookingSettings, ScheduleRule, Specialty } from '../types/scheduling'
+import type { AbsenceKind, AppointmentTypeOption, BookingMode, BookingRequest, BookingSettings, ScheduleRule, Slot, Specialty } from '../types/scheduling'
 
 const KEY = ['scheduling'] as const
 
@@ -29,12 +30,58 @@ export function useAgenda(from: string, to: string, staffId?: string) {
     queryFn: ({ signal }) => schedulingService.agenda(from, to, staffId, signal),
   })
 }
-export function useSlots(typeId: string, from: string, to: string, staffId?: string) {
-  return useQuery({
-    queryKey: [...KEY, 'slots', typeId, from, to, staffId ?? 'any'],
-    queryFn: ({ signal }) => schedulingService.slots(typeId, from, to, staffId, signal),
-    enabled: Boolean(typeId && from && to),
+/** Days asked per request: the server allows up to 31, and earlier windows stay cached. */
+export const SLOT_WINDOW_DAYS = 14
+
+/** Free slots over several day windows, read as one list. */
+export interface SlotsResult {
+  /** Every loaded window's slots, in order; undefined until the first window has loaded. */
+  data: Slot[] | undefined
+  isLoading: boolean
+  isError: boolean
+  error: unknown
+  refetch: () => Promise<unknown>
+}
+
+function useSlotWindows(
+  key: readonly unknown[],
+  from: string,
+  to: string,
+  enabled: boolean,
+  fetchWindow: (from: string, to: string, signal: AbortSignal) => Promise<Slot[]>,
+): SlotsResult {
+  // A longer range ("Procurar mais à frente") only adds windows: the ones already loaded
+  // keep their cache and stay on screen while the new one loads.
+  const windows = enabled && from && to ? dayWindows(from, to, SLOT_WINDOW_DAYS) : []
+  const queries = useQueries({
+    queries: windows.map(([start, end]) => ({
+      queryKey: [...key, start, end],
+      queryFn: ({ signal }: { signal: AbortSignal }) => fetchWindow(start, end, signal),
+    })),
   })
+  const loaded: Slot[] = []
+  for (const query of queries) {
+    if (!query.data) break // in order: never a gap in the days shown
+    loaded.push(...query.data)
+  }
+  const failed = queries.find((query) => query.isError)
+  return {
+    data: queries.length > 0 && queries[0].data ? loaded : undefined,
+    isLoading: queries.some((query) => query.isLoading),
+    isError: Boolean(failed),
+    error: failed?.error ?? null,
+    refetch: () => Promise.all(queries.map((query) => query.refetch())),
+  }
+}
+
+export function useSlots(typeId: string, from: string, to: string, staffId?: string): SlotsResult {
+  return useSlotWindows(
+    [...KEY, 'slots', typeId, staffId ?? 'any'],
+    from,
+    to,
+    Boolean(typeId),
+    (start, end, signal) => schedulingService.slots(typeId, start, end, staffId, signal),
+  )
 }
 
 export function useBookableProfessionals(typeId: string) {
@@ -61,12 +108,14 @@ export function useBook() {
   })
 }
 
-export function useRescheduleSlots(appointmentId: string, from: string, to: string, professional: 'same' | 'any', enabled = true) {
-  return useQuery({
-    queryKey: [...KEY, 'reschedule-slots', appointmentId, from, to, professional],
-    queryFn: ({ signal }) => schedulingService.rescheduleSlots(appointmentId, from, to, professional, signal),
-    enabled: enabled && Boolean(appointmentId && from && to),
-  })
+export function useRescheduleSlots(appointmentId: string, from: string, to: string, professional: 'same' | 'any', enabled = true): SlotsResult {
+  return useSlotWindows(
+    [...KEY, 'reschedule-slots', appointmentId, professional],
+    from,
+    to,
+    enabled && Boolean(appointmentId),
+    (start, end, signal) => schedulingService.rescheduleSlots(appointmentId, start, end, professional, signal),
+  )
 }
 
 function useRefreshAppointments() {

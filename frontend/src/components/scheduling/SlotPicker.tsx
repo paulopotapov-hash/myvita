@@ -1,5 +1,5 @@
-import type { UseQueryResult } from '@tanstack/react-query'
 import { clinicDateKey, formatClinicDay, formatClinicTime } from '../../lib/clinicTime'
+import type { SlotsResult } from '../../hooks/useScheduling'
 import { toUserMessage } from '../../lib/errorMessages'
 import type { Slot } from '../../types/scheduling'
 import { Button } from '../Button'
@@ -8,7 +8,7 @@ import { ErrorState } from '../ErrorState'
 import { LoadingSpinner } from '../LoadingSpinner'
 
 interface Props {
-  slots: UseQueryResult<Slot[]>
+  slots: SlotsResult
   /** Show each slot's professional ("Qualquer disponível"). */
   showStaff: boolean
   onSelect: (slot: Slot) => void
@@ -26,7 +26,7 @@ export function SlotPicker({ slots, showStaff, onSelect, onMore }: Props) {
     <>
       {slots.isLoading && <LoadingSpinner label="A procurar horários livres…" />}
       {slots.isError && <ErrorState message={toUserMessage(slots.error)} onRetry={() => slots.refetch()} />}
-      {slots.data && slots.data.length === 0 && <EmptyState title="Sem horários livres nestes dias" />}
+      {slots.data && slots.data.length === 0 && !slots.isLoading && <EmptyState title="Sem horários livres nestes dias" />}
       <div className="flex flex-col gap-4">
         {[...byDay.entries()].map(([day, daySlots]) => (
           <div key={day}>
@@ -49,7 +49,7 @@ export function SlotPicker({ slots, showStaff, onSelect, onMore }: Props) {
           </div>
         ))}
       </div>
-      {onMore && <Button variant="secondary" onClick={onMore}>Ver mais dias</Button>}
+      {onMore && slots.data && !slots.isLoading && <Button variant="secondary" onClick={onMore}>Ver mais dias</Button>}
     </>
   )
 }

@@ -81,6 +81,19 @@ export function addDays(key: string, days: number): string {
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
 }
 
+/**
+ * [from, to] cut into consecutive ranges of at most `size` days, each one inclusive:
+ * the server answers free slots for at most 31 days per request.
+ */
+export function dayWindows(from: string, to: string, size: number): Array<[string, string]> {
+  const windows: Array<[string, string]> = []
+  for (let start = from; start <= to; start = addDays(start, size)) {
+    const end = addDays(start, size - 1)
+    windows.push([start, end < to ? end : to])
+  }
+  return windows
+}
+
 /** Monday of the week that contains `key`. */
 export function mondayOf(key: string): string {
   const [year, month, day] = key.split('-').map(Number)

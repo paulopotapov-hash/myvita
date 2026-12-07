@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import settings
+from app.core.rate_limit import TOO_MANY
 from app.models import MessageAttachment
 from tests.clinical_support import Tenant, audit, make_tenant
 
@@ -196,3 +197,16 @@ def test_closed_conversation_refuses_attachments_and_keeps_no_file(client: TestC
     assert _stored(tmp_path) == []
     with client.session_factory() as db:  # type: ignore[attr-defined]
         assert db.query(MessageAttachment).count() == 0
+
+
+def test_uploads_are_limited_per_user_like_documents(client: TestClient, tenant: Tenant):
+    conversation = _conversation(client, tenant)
+    patient = tenant.act(client, "patient")
+    statuses = [_send(client, patient, conversation, f"foto-{index}.png", PNG, "image/png").status_code for index in range(11)]
+    assert statuses == [201] * 10 + [429]
+    refused = _send(client, patient, conversation, "mais.png", PNG, "image/png")
+    assert refused.status_code == 429 and refused.json()["detail"] == TOO_MANY
+    # Text messages are not uploads, and the doctor (same IP) still sends files.
+    text = client.post(f"/api/v1/conversations/{conversation}/messages", headers=patient, json={"body": "Ainda aqui"})
+    assert text.status_code == 201, text.text
+    assert _send(client, tenant.act(client, "doctor"), conversation, "relatorio.pdf", PDF, "application/pdf").status_code == 201

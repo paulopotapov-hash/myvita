@@ -111,7 +111,8 @@ MODULE_LIMITS: dict[str, ModuleLimits] = {
         ModuleLimits("documents", special={("POST", "/documents"): "10/minute;100/hour"}),
         ModuleLimits("medical_records"),
         ModuleLimits("medications"),
-        ModuleLimits("messages"),
+        # Files, photos and voice notes in a conversation: stored on disk like documents.
+        ModuleLimits("messages", special={("POST", "/attachments"): "10/minute;100/hour"}),
         # The header badges poll notifications: never in the way of a normal session.
         ModuleLimits("notifications", read="600/minute", write="120/minute"),
         ModuleLimits("patients"),

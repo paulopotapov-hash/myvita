@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, clinicDateKey, clinicLocalToIso, formatClinicShortDay, formatClinicTime, mondayOf } from './clinicTime'
+import { addDays, clinicDateKey, dayWindows, clinicLocalToIso, formatClinicShortDay, formatClinicTime, mondayOf } from './clinicTime'
 
 describe('clinic time (Europe/Lisbon)', () => {
+  it('cuts a range of days into windows of at most the given size', () => {
+    expect(dayWindows('2026-12-07', '2026-12-20', 14)).toEqual([['2026-12-07', '2026-12-20']])
+    expect(dayWindows('2026-12-07', '2026-12-25', 14)).toEqual([['2026-12-07', '2026-12-20'], ['2026-12-21', '2026-12-25']])
+    expect(dayWindows('2026-12-30', '2027-01-02', 2)).toEqual([['2026-12-30', '2026-12-31'], ['2027-01-01', '2027-01-02']])
+    expect(dayWindows('2026-12-07', '2026-12-07', 14)).toEqual([['2026-12-07', '2026-12-07']])
+    expect(dayWindows('2026-12-08', '2026-12-07', 14)).toEqual([])
+  })
+
   it('writes a short day in Lisbon time: weekday, day and month, no dots', () => {
     expect(formatClinicShortDay('2026-12-08T14:00:00Z')).toBe('ter, 8 dez')
     // 23:30 UTC on 31 July is already 1 August in Lisbon (WEST, UTC+1).
