@@ -264,9 +264,10 @@ function listOrNone(isLoading: boolean, error: unknown, names: string[], none: s
 }
 
 /**
- * "Resumo": the patient's file as a plain form (like a gym membership card): personal
- * data, identification and the essentials of their health, each line opening its
- * full section. No boxes: section titles and hairlines only.
+ * "Resumo": the patient's file as a plain form. What the clinician reads first comes
+ * first: the essentials of their health (each line opening its full section) and what
+ * happened lately; then personal data and identification. No boxes: section titles and
+ * hairlines only.
  */
 function ChartSummary({ patient, onOpen }: { patient: PatientPublic; onOpen: (tab: ChartTab) => void }) {
   const patientId = patient.id
@@ -292,6 +293,24 @@ function ChartSummary({ patient, onOpen }: { patient: PatientPublic; onOpen: (ta
 
   return (
     <div className="flex flex-col gap-12">
+      <FormSection title="Saúde">
+        <FormRow label="Alergias" action={<SectionLink onClick={() => onOpen('history')}>Histórico</SectionLink>}>
+          {listOrNone(history.isLoading, history.error, allergies.map((allergy) => `${allergy.name ?? 'Alergia'}${allergy.severity && allergy.severity !== 'unknown' ? ` (${SEVERITY_LABELS[allergy.severity].toLowerCase()})` : ''}`), 'Nenhuma registada')}
+        </FormRow>
+        <FormRow label="Problemas ativos" action={<SectionLink onClick={() => onOpen('history')}>Histórico</SectionLink>}>
+          {listOrNone(history.isLoading, history.error, problems.map((entry) => `${entry.name ?? '—'}${entry.confirmed ? '' : ' (por confirmar)'}`), 'Nenhum')}
+        </FormRow>
+        <FormRow label="Medicação atual" action={<SectionLink onClick={() => onOpen('medications')}>Medicação</SectionLink>}>
+          {listOrNone(medications.isLoading, medications.error, current.map((medication) => `${medication.name}${medication.dosage ? ` ${medication.dosage}` : ''}`), 'Nenhuma')}
+        </FormRow>
+        <FormRow label="Próxima consulta" action={<SectionLink onClick={() => onOpen('appointments')}>Consultas</SectionLink>}>
+          {appointmentText(next, 'Sem consultas marcadas')}
+        </FormRow>
+        <FormRow label="Última consulta">{appointmentText(last, 'Nenhuma')}</FormRow>
+      </FormSection>
+
+      <ChartTimeline patientId={patientId} limit={5} onViewAll={() => onOpen('timeline')} />
+
       <FormSection title="Dados pessoais" action={<button type="button" onClick={() => setEditing(true)} className="inline-flex h-9 items-center rounded-full border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-900 hover:bg-slate-50">Editar</button>}>
         <FormRow label="Nome completo">{patient.full_name}</FormRow>
         <FormRow label="Data de nascimento">
@@ -310,24 +329,6 @@ function ChartSummary({ patient, onOpen }: { patient: PatientPublic; onOpen: (ta
       </FormSection>
 
       <PatientIdentifiersCard patientId={patientId} />
-
-      <FormSection title="Saúde">
-        <FormRow label="Alergias" action={<SectionLink onClick={() => onOpen('history')}>Histórico</SectionLink>}>
-          {listOrNone(history.isLoading, history.error, allergies.map((allergy) => `${allergy.name ?? 'Alergia'}${allergy.severity && allergy.severity !== 'unknown' ? ` (${SEVERITY_LABELS[allergy.severity].toLowerCase()})` : ''}`), 'Nenhuma registada')}
-        </FormRow>
-        <FormRow label="Problemas ativos" action={<SectionLink onClick={() => onOpen('history')}>Histórico</SectionLink>}>
-          {listOrNone(history.isLoading, history.error, problems.map((entry) => `${entry.name ?? '—'}${entry.confirmed ? '' : ' (por confirmar)'}`), 'Nenhum')}
-        </FormRow>
-        <FormRow label="Medicação atual" action={<SectionLink onClick={() => onOpen('medications')}>Medicação</SectionLink>}>
-          {listOrNone(medications.isLoading, medications.error, current.map((medication) => `${medication.name}${medication.dosage ? ` ${medication.dosage}` : ''}`), 'Nenhuma')}
-        </FormRow>
-        <FormRow label="Próxima consulta" action={<SectionLink onClick={() => onOpen('appointments')}>Consultas</SectionLink>}>
-          {appointmentText(next, 'Sem consultas marcadas')}
-        </FormRow>
-        <FormRow label="Última consulta">{appointmentText(last, 'Nenhuma')}</FormRow>
-      </FormSection>
-
-      <ChartTimeline patientId={patientId} limit={5} onViewAll={() => onOpen('timeline')} />
 
       {editing && (
         <FormDrawer title="Editar dados pessoais" onClose={() => setEditing(false)}>
@@ -415,7 +416,9 @@ export function ChartTimeline({ patientId, limit, onViewAll }: { patientId: stri
     [records.data, history.data, medications.data, results.data, documents.data, appointments.data],
   )
   // No type filter here: the chart's tabs (Notas, Histórico, Medicação…) already open each kind.
-  const visible = limit ? events.slice(0, limit) : events
+  // The summary's "Atividade recente" is what already happened: upcoming appointments are in "Saúde".
+  const now = new Date().toISOString()
+  const visible = limit ? events.filter((event) => event.sortKey <= now).slice(0, limit) : events
 
   return (
     <Panel

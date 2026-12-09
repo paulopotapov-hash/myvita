@@ -2,6 +2,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from typing import Literal
 
 from fastapi import HTTPException, status
 from sqlalchemy import text
@@ -474,6 +475,8 @@ class AppointmentFilters:
     patient_id: uuid.UUID | None = None  # the chart's appointments; narrows, never grants access
     statuses: tuple[AppointmentStatus, ...] = ()
     search: str | None = None  # case-insensitive substring of the patient's name
+    # "upcoming": from now on, soonest first; "past": before now, most recent first.
+    when: Literal["upcoming", "past"] | None = None
 
 
 def _apply_filters(db: Session, query: Query[Appointment], filters: AppointmentFilters | None) -> Query[Appointment]:
@@ -496,7 +499,18 @@ def _apply_filters(db: Session, query: Query[Appointment], filters: AppointmentF
             .filter(Patient.clinic_id == Appointment.clinic_id, User.full_name.ilike(f"%{escaped}%", escape="\\"))
         )
         query = query.filter(Appointment.patient_id.in_(names))
+    if filters.when == "upcoming":
+        query = query.filter(Appointment.scheduled_at >= datetime.now(UTC))
+    elif filters.when == "past":
+        query = query.filter(Appointment.scheduled_at < datetime.now(UTC))
     return query
+
+
+def _ordered(query: Query[Appointment], filters: AppointmentFilters | None) -> Query[Appointment]:
+    """Soonest first; the past most recent first (the latest appointment is the one looked for)."""
+    if filters is not None and filters.when == "past":
+        return query.order_by(Appointment.scheduled_at.desc(), Appointment.id.desc())
+    return query.order_by(Appointment.scheduled_at, Appointment.id)
 
 
 def list_appointments_for_user(
@@ -519,7 +533,7 @@ def list_appointments_for_user(
             return [], 0
         query = _apply_filters(db, db.query(Appointment).filter(Appointment.patient_id == patient.id), filters)
         total = query.count()
-        rows = query.order_by(Appointment.scheduled_at, Appointment.id).offset(offset).limit(limit).all()
+        rows = _ordered(query, filters).offset(offset).limit(limit).all()
         return rows, total
 
     # STAFF / CLINIC_ADMIN
@@ -537,5 +551,5 @@ def list_appointments_for_user(
             query = query.filter(Appointment.patient_id.in_(assigned_patient_ids))
     query = _apply_filters(db, query, filters)
     total = query.count()
-    rows = query.order_by(Appointment.scheduled_at, Appointment.id).offset(offset).limit(limit).all()
+    rows = _ordered(query, filters).offset(offset).limit(limit).all()
     return rows, total

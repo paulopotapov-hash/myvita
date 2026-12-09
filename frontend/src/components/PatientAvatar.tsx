@@ -7,7 +7,7 @@ import { Avatar } from './Avatar'
  * it, initials otherwise (and while it loads). Only for screens that already show the
  * patient to someone who may open their file.
  */
-export function PatientAvatar({ patientId, name, size = 'md' }: { patientId: string; name: string; size?: 'sm' | 'md' | 'lg' | 'xl' }) {
+export function PatientAvatar({ patientId, name, size = 'md' }: { patientId: string; name: string; size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' }) {
   const photo = usePatientPhoto(patientId)
   const approved = photo.data?.approved
   return <Avatar name={name} size={size} photoUrl={approved ? photoImageUrl(approved.id) : null} />

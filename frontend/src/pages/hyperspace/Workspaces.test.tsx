@@ -117,10 +117,13 @@ describe('clinical chart workspace', () => {
     const tabs = screen.getByRole('tablist', { name: 'Secções da ficha' })
     expect(screen.getAllByRole('tablist')).toHaveLength(1)
     expect(within(tabs).getByRole('tab', { name: 'Resumo' })).toHaveAttribute('aria-selected', 'true')
-    // The summary is a plain patient form: personal data, identification and health.
+    // The summary reads health first, then what happened lately, then personal data and identification.
     for (const heading of ['Dados pessoais', 'Dados identificativos', 'Saúde', 'Atividade recente']) {
       expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument()
     }
+    const order = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
+    expect(order.filter((name) => ['Saúde', 'Atividade recente', 'Dados pessoais', 'Dados identificativos'].includes(name ?? '')))
+      .toEqual(['Saúde', 'Atividade recente', 'Dados pessoais', 'Dados identificativos'])
     expect(screen.getByText('Data de nascimento')).toBeInTheDocument()
     expect(screen.getByText('Problemas ativos')).toBeInTheDocument()
     expect(documentsService.listForPatient).toHaveBeenCalled() // the recent activity reads documents

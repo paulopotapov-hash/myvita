@@ -36,6 +36,8 @@ class StaffPublic(BaseModel):
     staff_role: StaffRole
     specialty: str | None
     is_active: bool
+    # Profile photo (opaque id; the image endpoint checks the clinic). Only in the directory list.
+    photo_id: uuid.UUID | None = None
 
     model_config = {"from_attributes": True}
 

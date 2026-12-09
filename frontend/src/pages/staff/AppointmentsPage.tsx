@@ -34,7 +34,7 @@ export function AppointmentsPage() {
   const [statusFilter, setStatusFilter] = useState<'all' | AppointmentView['status']>('all')
   const [creating, setCreating] = useState(false)
   const [search, setSearch] = useState('')
-  const [period, setPeriod] = useState<Period>('all')
+  const [period, setPeriod] = useState<Period>('upcoming')
   const [professional, setProfessional] = useState('')
   const term = useDebouncedValue(search.trim())
   const appointments = useAppointmentsPage(page, pageSize, canCreate ? {
@@ -68,7 +68,8 @@ export function AppointmentsPage() {
   const visibleAppointments = (appointmentRows ?? []).filter((appointment) => statusFilter === 'all' || appointment.status === statusFilter)
 
   const showSkeleton = appointments.isLoading
-  const sorted = [...visibleAppointments].sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at))
+  // In the server's order: upcoming soonest first, past most recent first, a day range by time.
+  const sorted = visibleAppointments
   const count = appointments.data ? total : null
 
   return (
@@ -122,7 +123,7 @@ export function AppointmentsPage() {
         {showSkeleton && <ListSkeleton />}
         {appointments.isError && <ErrorState message={toUserMessage(appointments.error)} onRetry={() => appointments.refetch()} />}
         {appointmentRows && appointmentRows.length === 0 && !appointments.isLoading && (
-          <EmptyState title="Sem consultas" description={period !== 'all' || term || professional || statusFilter !== 'all' ? 'Experimenta alterar os filtros.' : 'Ainda não existem consultas para mostrar.'} />
+          <EmptyState title="Sem consultas" description={period !== 'upcoming' || term || professional || statusFilter !== 'all' ? 'Experimenta alterar os filtros.' : 'Ainda não existem consultas para mostrar.'} />
         )}
         {appointmentRows && appointmentRows.length > 0 && visibleAppointments.length === 0 && <EmptyState title="Sem consultas neste estado" description="Experimenta outro filtro." />}
         {sorted.length > 0 && !appointments.isLoading && (
@@ -388,22 +389,24 @@ function CreateAppointmentForm({ canHandleReason, onCreated }: { canHandleReason
 }
 
 
-type Period = 'all' | 'today' | 'tomorrow' | 'week'
+type Period = 'upcoming' | 'today' | 'tomorrow' | 'week' | 'past'
 
+/** Like the patient's page: what comes next first, the past on its own. */
 const PERIODS: { key: Period; label: string }[] = [
-  { key: 'all', label: 'Todas' },
+  { key: 'upcoming', label: 'Próximas' },
   { key: 'today', label: 'Hoje' },
   { key: 'tomorrow', label: 'Amanhã' },
   { key: 'week', label: 'Próximos 7 dias' },
+  { key: 'past', label: 'Anteriores' },
 ]
 
-/** The server-side date filter (clinic days, inclusive) for a period chip. */
-function periodRange(period: Period): { from?: string; to?: string } {
+/** The server-side filter for a period chip (clinic days, inclusive, or before/after now). */
+function periodRange(period: Period): { from?: string; to?: string; when?: 'upcoming' | 'past' } {
   const today = clinicToday()
   if (period === 'today') return { from: today, to: today }
   if (period === 'tomorrow') return { from: addDays(today, 1), to: addDays(today, 1) }
   if (period === 'week') return { from: today, to: addDays(today, 6) }
-  return {}
+  return { when: period }
 }
 
 /** The next scheduled or confirmed appointment, large, like the patient's page. */

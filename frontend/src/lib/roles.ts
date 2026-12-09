@@ -1,9 +1,16 @@
-import type { UserPublic, UserRole } from '../types/api'
+import type { StaffRole, UserPublic, UserRole } from '../types/api'
 
 export const USER_ROLE_LABELS: Record<UserRole, string> = {
   patient: 'Paciente',
   staff: 'Profissional de saúde',
   clinic_admin: 'Administrador da clínica',
+}
+
+export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
+  doctor: 'Médico(a)',
+  nurse: 'Enfermeiro(a)',
+  physiotherapist: 'Fisioterapeuta',
+  admin: 'Administrativo(a)',
 }
 
 /**

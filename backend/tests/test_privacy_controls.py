@@ -75,7 +75,8 @@ def test_list_endpoints_return_only_the_minimum_fields(world: World):
     assert patients and all(set(item) == {"id", "clinic_id", "full_name", "is_active"} for item in patients)
     staff = world.a.admin.get("/api/v1/staff").json()
     assert staff and all(
-        set(item) == {"id", "clinic_id", "full_name", "staff_role", "specialty", "is_active"}
+        # photo_id: the opaque id of the professional's profile photo, which patients already see.
+        set(item) == {"id", "clinic_id", "full_name", "staff_role", "specialty", "is_active", "photo_id"}
         for item in staff
     )
     me = world.a.doctor.get("/api/v1/auth/me").json()

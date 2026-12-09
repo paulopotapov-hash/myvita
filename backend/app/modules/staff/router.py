@@ -10,6 +10,7 @@ from app.core.rate_limit import AUTHENTICATED_WRITE_RATE_LIMIT, limiter
 from app.core.security import get_current_clinic_id, get_current_user, require_roles
 from app.models import AuditAction, AuditResult, Staff, User, UserRole
 from app.core.clinical_access import staff_profile
+from app.modules.scheduling.quick import photo_ids
 from app.modules.staff.schemas import MyStaffProfile, StaffCreateRequest, StaffPublic, StaffRoleUpdateRequest
 from app.modules.staff.service import (
     activate_staff_member,
@@ -97,6 +98,7 @@ def list_mine(
         .filter(Staff.clinic_id == clinic_id)
         .all()
     )
+    photos = photo_ids(db, [s.id for s in staff_members])
     return [
         StaffPublic(
             id=s.id,
@@ -105,6 +107,7 @@ def list_mine(
             staff_role=s.staff_role,
             specialty=s.specialty,
             is_active=s.user.is_active,
+            photo_id=photos.get(s.id),
         )
         for s in staff_members
     ]

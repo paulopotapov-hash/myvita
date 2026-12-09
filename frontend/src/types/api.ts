@@ -148,6 +148,8 @@ export interface StaffPublic {
   staff_role: StaffRole
   specialty: string | null
   is_active: boolean
+  /** Profile photo (opaque id), in the team directory. */
+  photo_id?: string | null
 }
 
 /** Staff and clinic-admin view (backend AppointmentPublic). */

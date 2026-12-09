@@ -1,5 +1,6 @@
 import uuid
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy.orm import Session
@@ -210,6 +211,9 @@ def list_mine(
     patient_id: uuid.UUID | None = Query(default=None, description="Narrows the caller's own scope to one patient"),
     status_filter: list[AppointmentStatus] | None = Query(default=None, alias="status"),
     search: str | None = Query(default=None, min_length=1, max_length=100, description="Patient name substring"),
+    when: Literal["upcoming", "past"] | None = Query(
+        default=None, description="upcoming: from now, soonest first; past: before now, most recent first"
+    ),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> list[AppointmentPublic | AppointmentPatientView]:
@@ -237,6 +241,7 @@ def list_mine(
         patient_id=patient_id,
         statuses=tuple(status_filter or ()),
         search=search.strip() if search else None,
+        when=when,
     )
     appointments, total = list_appointments_for_user(
         db, user, offset=(page - 1) * page_size, limit=page_size, filters=filters

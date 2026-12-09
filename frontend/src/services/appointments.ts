@@ -10,6 +10,8 @@ export interface AppointmentListFilters {
   patientId?: string
   statuses?: AppointmentStatus[]
   search?: string
+  /** "upcoming": from now, soonest first; "past": before now, most recent first. */
+  when?: 'upcoming' | 'past'
   page?: number
   pageSize?: number
 }
@@ -24,6 +26,7 @@ function filterQuery(filters: AppointmentListFilters): string {
   if (filters.patientId) params.set('patient_id', filters.patientId)
   for (const status of filters.statuses ?? []) params.append('status', status)
   if (filters.search?.trim()) params.set('search', filters.search.trim())
+  if (filters.when) params.set('when', filters.when)
   return params.toString()
 }
 

@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../lib/apiClient'
 import { AppointmentsPage } from './AppointmentsPage'
 
-const { appointmentState, cancelMutate, createMutate, updateMutate, patientSearchQuery, sessionState, staffQueryEnabled, linkedDetail } = vi.hoisted(() => ({
+const { pageFilters, appointmentState, cancelMutate, createMutate, updateMutate, patientSearchQuery, sessionState, staffQueryEnabled, linkedDetail } = vi.hoisted(() => ({
+  pageFilters: [] as unknown[],
   appointmentState: { rows: [] as Array<Record<string, unknown>> },
   sessionState: { patient: false },
   staffQueryEnabled: [] as Array<boolean | undefined>,
@@ -29,7 +30,7 @@ vi.mock('../../hooks/useSession', () => ({
 }))
 
 vi.mock('../../hooks/useClinicData', () => ({
-  useAppointmentsPage: () => ({ data: { items: appointmentState.rows, total: appointmentState.rows.length }, isLoading: false, isError: false, isFetching: false, refetch: vi.fn() }),
+  useAppointmentsPage: (_page: number, _size: number, filters?: unknown) => { pageFilters.push(filters); return ({ data: { items: appointmentState.rows, total: appointmentState.rows.length }, isLoading: false, isError: false, isFetching: false, refetch: vi.fn() }) },
   usePatients: () => ({ data: [{ id: 'patient-1', full_name: 'Ana' }], isLoading: false, isError: false }),
   usePatientSearch: (...args: unknown[]) => patientSearchQuery(...args),
   useStaff: (enabled?: boolean) => {
@@ -63,6 +64,20 @@ async function fillAndSubmit() {
 }
 
 describe('AppointmentsPage clinical workflow', () => {
+  it('opens on what comes next and keeps the past apart, like the patient page', async () => {
+    const user = userEvent.setup()
+    pageFilters.length = 0
+    renderPage()
+    const periods = screen.getByRole('group', { name: 'Período' })
+    expect(within(periods).getAllByRole('button').map((button) => button.textContent)).toEqual(['Próximas', 'Hoje', 'Amanhã', 'Próximos 7 dias', 'Anteriores'])
+    expect(within(periods).getByRole('button', { name: 'Próximas' })).toHaveAttribute('aria-pressed', 'true')
+    expect(pageFilters.at(-1)).toMatchObject({ when: 'upcoming' })
+    await user.click(within(periods).getByRole('button', { name: 'Anteriores' }))
+    expect(pageFilters.at(-1)).toMatchObject({ when: 'past' })
+    await user.click(within(periods).getByRole('button', { name: 'Hoje' }))
+    expect(pageFilters.at(-1)).not.toHaveProperty('when')
+  })
+
   beforeEach(() => {
     appointmentState.rows = []
     patientSearchQuery.mockImplementation((_search: string, page: number) => ({

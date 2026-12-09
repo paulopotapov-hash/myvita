@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { emailDeliveryNotice } from '../../lib/emailDelivery'
 import type { EmailDelivery } from '../../types/api'
 import { useState } from 'react'
+import { Avatar } from '../../components/Avatar'
 import { Button } from '../../components/Button'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
@@ -12,17 +13,12 @@ import { ApiError } from '../../lib/apiClient'
 import { toUserMessage } from '../../lib/errorMessages'
 import { staffCreateSchema, zodErrorsToRecord } from '../../lib/validation'
 import { invitationsService } from '../../services/invitations'
+import { staffPhotoImageUrl } from '../../services/staffPhotos'
+import { STAFF_ROLE_LABELS } from '../../lib/roles'
 import type { StaffRole } from '../../types/api'
 import { ClinicalSelect } from '../../components/ClinicalSelect'
 import { Modal } from '../../components/Modal'
 import { RowMenu } from '../../components/RowMenu'
-
-const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
-  doctor: 'Médico(a)',
-  nurse: 'Enfermeiro(a)',
-  physiotherapist: 'Fisioterapeuta',
-  admin: 'Administrativo(a)',
-}
 
 const EMPTY_FORM = { full_name: '', email: '', staff_role: 'doctor' as StaffRole, specialty: '' }
 
@@ -135,12 +131,19 @@ export function StaffManagementPage() {
         {staff.data && staff.data.length > 0 && (
           <ul className="flex flex-col divide-y divide-slate-200/70 border-y border-slate-200/70">
             {staff.data.map((member) => (
-              <li key={member.id} className="flex items-center justify-between gap-3 py-4">
-                <div>
-                  <p className="text-base font-semibold text-slate-900">{member.full_name}</p>
-                  <p className="text-sm text-slate-500">{[STAFF_ROLE_LABELS[member.staff_role], member.specialty].filter(Boolean).join(' · ')}</p>
-                  <p className="text-xs text-slate-500">{member.is_active ? 'Acesso ativo' : 'Acesso desativado'}</p>
+              <li key={member.id} className={`flex items-center justify-between gap-3 py-3.5 ${member.is_active ? '' : 'opacity-70'}`}>
+                <div className="flex min-w-0 items-center gap-3">
+                  {/* The same photo patients see when they book. */}
+                  <Avatar name={member.full_name} photoUrl={member.photo_id ? staffPhotoImageUrl(member.photo_id) : null} />
+                  <div className="min-w-0">
+                    <p className="truncate text-base font-semibold text-slate-900">{member.full_name}</p>
+                    <p className="truncate text-sm text-slate-500">{[STAFF_ROLE_LABELS[member.staff_role], member.specialty].filter(Boolean).join(' · ')}</p>
+                  </div>
                 </div>
+                <span className="ml-auto flex shrink-0 items-center gap-1.5 text-sm text-slate-600">
+                  <span aria-hidden="true" className={`h-2 w-2 rounded-full ${member.is_active ? 'bg-teal-500' : 'bg-slate-300'}`} />
+                  {member.is_active ? 'Acesso ativo' : 'Acesso desativado'}
+                </span>
                 <RowMenu label={`Ações: ${member.full_name}`}>
                   <ClinicalSelect
                     id={`role-${member.id}`}
