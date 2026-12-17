@@ -101,6 +101,7 @@ runcmd:
   - systemctl enable --now chrony fail2ban unattended-upgrades
   - systemctl restart ssh
   # Code lives here (not secret). Secrets live on the encrypted volume.
-  - git clone https://github.com/paulopotapov-hash/myvita /opt/myvita || true
-  - chown -R myvita-ops:myvita-ops /opt/myvita
-  - install -m 0755 /opt/myvita/deploy/host/bin/myvita-compose /usr/local/bin/myvita-compose || true
+  # Pinned to the reviewed commit: replace <APPROVED_COMMIT_SHA> with the full SHA approved
+  # for this environment (it must already exist on GitHub). If clone or checkout fails,
+  # /opt/myvita is NOT created and the failure is recorded: never an unreviewed `main`.
+  - sh -c 'set -e; rm -rf /opt/myvita.tmp; git clone --quiet https://github.com/paulopotapov-hash/myvita /opt/myvita.tmp; git -C /opt/myvita.tmp checkout --quiet --detach "<APPROVED_COMMIT_SHA>"; mv /opt/myvita.tmp /opt/myvita; chown -R myvita-ops:myvita-ops /opt/myvita; install -m 0755 /opt/myvita/deploy/host/bin/myvita-compose /usr/local/bin/myvita-compose; git -C /opt/myvita rev-parse HEAD > /var/log/myvita-bootstrap-commit' || { rm -rf /opt/myvita.tmp; echo "pinned checkout failed" > /var/log/myvita-bootstrap-FAILED; }
