@@ -153,7 +153,8 @@ class HttpJsonAuditSink:
 def sink_from_settings() -> HttpJsonAuditSink:
     if not settings.SIEM_ENABLED:
         raise SiemDisabledError("SIEM export is disabled (SIEM_ENABLED=false).")
-    assert settings.SIEM_ENDPOINT is not None  # guaranteed by Settings validator
+    if settings.SIEM_ENDPOINT is None:
+        raise SiemExportError("SIEM endpoint is not configured.")
     key = settings.SIEM_API_KEY.get_secret_value() if settings.SIEM_API_KEY else None
     return HttpJsonAuditSink(settings.SIEM_ENDPOINT, key, settings.SIEM_TIMEOUT_SECONDS)
 
