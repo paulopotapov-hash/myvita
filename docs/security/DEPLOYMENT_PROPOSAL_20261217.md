@@ -27,7 +27,7 @@ Tipo de evidência por secção:
 | `backend/scripts/seed_staging.py` | Duas clínicas fictícias. Recusa correr numa BD que tenha clínicas não-seed. | Sim |
 | `scripts/staging_acceptance.mjs` | Aceitação funcional multi-perfil | **Incompatível com MFA obrigatório** (F1) |
 | Hetzner | `docs/p7-hetzner-pilot-host.md` já desenhou um host único na UE | Base desta proposta |
-| DNS | A zona `myvita.pt` existe na Cloudflare (plano Free) e serve o website ([CLOUDFLARE_CONFIGURATION.md](CLOUDFLARE_CONFIGURATION.md)). A app **não** está na Cloudflare. | Um subdomínio da app exige um registo nessa zona → [DECISÃO] de quem a gere |
+| DNS | A zona `myvita.pt` existe na Cloudflare (plano Free) e serve o website ([CLOUDFLARE_CONFIGURATION.md](CLOUDFLARE_CONFIGURATION.md)). A app **não** está na Cloudflare. | Decidido: subdomínios nesta zona, sem novo domínio. Falta nomear quem cria os registos. |
 
 ## 2. Proposta de arquitetura [PROPOSTA]
 
@@ -44,7 +44,15 @@ Host único por ambiente, Docker Compose, como no desenho existente. Staging e p
 | Backup independente | Bucket próprio de staging, só com dados fictícios | Ver secção 4 |
 | Imagens | Build no host a partir do commit fixado (aceitável em staging) | GHCR privado, imagens por digest (`docker-compose.registry.yml.example`) |
 | TLS | Let's Encrypt, primeiro `--staging` e depois produção. Renovação 04:17 UTC. | Idem |
-| Hostname | `<staging-app>.<domínio>` [DECISÃO] | `<app>.<domínio>` [DECISÃO], nunca o apex do website |
+| Hostname | `staging.myvita.pt` (decidido pelo responsável a 17/12/2026) | `app.myvita.pt` (decidido a 17/12/2026); o apex `myvita.pt` continua a ser do website |
+
+### Forma de entrega e DNS (decidido a 17/12/2026)
+
+- **Web, não nativa.** A app é a SPA React já existente, servida por HTTPS e usável no telemóvel e no computador. Apps nativas (App Store/Google Play) ficam fora desta fase.
+- **Sem domínio novo.** Usam-se `app.myvita.pt` (produção) e `staging.myvita.pt` (staging), na zona `myvita.pt` que já existe. O website no apex não muda.
+- Registos A/AAAA para o IP de cada servidor, em modo **DNS only** (sem proxy). Assim a app continua fora da Cloudflare, como foi confirmado, e o certificado Let's Encrypt é emitido no próprio host. Pôr a app atrás do proxy da Cloudflare seria uma decisão nova, com revisão de cache, TLS e subprocessador.
+- Variáveis por ambiente: `PUBLIC_DOMAIN`, `ALLOWED_HOSTS=["<host>"]` e `CORS_ORIGINS=["https://<host>"]`, com o host exato de cada ambiente.
+- HSTS: o template TLS emite `max-age=63072000; includeSubDomains`. Servido por `app.myvita.pt`, só abrange `app.myvita.pt` e os seus próprios subdomínios. Não afeta `myvita.pt` nem `staging.myvita.pt`.
 
 ### Portas e firewall (Hetzner Cloud Firewall como perímetro; ufw como defesa adicional)
 
@@ -103,7 +111,7 @@ Em qualquer das opções:
 |---|---|---|
 | Titular da conta do fornecedor | 2FA, faturação, projetos separados por ambiente | Por nomear |
 | Operador(es) | Chaves SSH nominais, desbloqueio LUKS depois de cada reboot, deploy, rotação de segredos | Por nomear (≥ 2 para cobertura) |
-| Gestor DNS | Registo A/AAAA do hostname da app na zona do domínio | Por nomear |
+| Gestor DNS | Registos A/AAAA de `app.myvita.pt` e `staging.myvita.pt` na zona Cloudflare de `myvita.pt`, sem mexer nos registos do website | Por nomear (quem tem acesso de edição à zona) |
 | Custódios das chaves | Passphrase LUKS, chaves privadas age, cabeçalho LUKS | Por nomear (≥ 2) |
 | Recetor de alertas | Recebe e confirma o alerta de teste; escalamento | Por nomear. Não existe fornecedor de email. |
 | Aprovador do orçamento | Contratação | Por nomear |
@@ -114,7 +122,7 @@ Os acessos são dados por canal seguro ou cofre, nunca pelo chat.
 
 ## 6. Auditoria: problemas encontrados
 
-Nenhum destes problemas foi corrigido nesta tarefa. Os estados possíveis são "por corrigir" e "por decidir".
+F1 foi corrigido a 17/12/2026 (ver nota a seguir à tabela). Os restantes continuam por corrigir ou por decidir.
 
 | ID | Ficheiro | Problema | Impacto | Correção proposta |
 |---|---|---|---|---|
@@ -130,6 +138,21 @@ Nenhum destes problemas foi corrigido nesta tarefa. Os estados possíveis são "
 | F10 | Volumes Hetzner | A documentação não diz que os volumes são cifrados pelo fornecedor (https://docs.hetzner.com/cloud/volumes/faq/) | Confirma que o LUKS é necessário | Manter o LUKS e fazer backup do cabeçalho fora do host |
 | F11 | Disponibilidade | Planos sem stock no momento da consulta | Atraso | Confirmar na consola; alternativa CPX32 |
 | F12 | `p7-hetzner-pilot-host.md` passo 6, `upload_offsite_backup.sh`, preflight | Manda correr `age-keygen -o …`. Com age ≥ 1.4 isso gera uma chave PQ por omissão, que o validador (regex X25519 `age1…{58}`) e a imagem atuais recusam. | O operador fica bloqueado, ou é tentado a mudar a regex | [DECISÃO] Ou chaves clássicas com `age-keygen -pq=false`, conscientemente e registado, ou atualizar em conjunto imagem, validador e recuperação para PQ, com ensaio. **Não mudar só a regex.** |
+
+**F1 corrigido (prova local, não remota).** O `staging_acceptance.mjs` segue agora o contrato de MFA obrigatório e nunca desliga o MFA:
+- um login 202 é completado com TOTP;
+- as pending actions têm o gate verificado e, sem preparação, a execução termina como BLOCKED (exit 3);
+- a preparação explícita (`STAGING_ACCEPTANCE_PREPARE=yes`) faz a troca de password forçada e o enrolamento TOTP das contas fictícias pela API real, com estado num ficheiro 0600 fora do Git;
+- logins e verificações MFA respeitam o rate limit e nenhum passo TOTP é reutilizado.
+
+A primeira execução revelou também uma falha que o script antigo escondia. A autorização clínica exige uma associação ativa à equipa de cuidados, e o seed não a cria. Agora é o admin da clínica que associa o médico e o enfermeiro pela API (`POST /patients/{id}/care-team`). Foi acrescentada a recusa de um médico sem associação na mesma clínica.
+
+`scripts/test_local_tls.sh` inclui as três execuções. O resultado local de 17/12/2026 foi **exit 0**:
+- sem estado MFA: BLOCKED (exit 3), como esperado;
+- preparação: 64/64;
+- estado estável: 46/46, com password + TOTP para todos os admins e profissionais.
+
+Não foram usados dados reais. O ambiente descartável foi removido.
 
 ## 7. Sequência depois da aprovação (tarefas B–F, sem executar)
 
@@ -147,7 +170,7 @@ Os objetivos atuais de RPO 24 h e RTO 4 h (`docs/operations.md`) são metas de e
 |---|---|---|---|
 | 1 | Fornecedor do host (Hetzner proposto) e referência da conta/projeto. A conta já existe? | Titular / aprovador do orçamento | B–F |
 | 2 | Região (NBG1 proposta) para staging, produção e backup | Operador + DPO (D5) | B, D |
-| 3 | Hostnames da app e do staging, e quem gere o DNS da zona | Dono do domínio | B |
+| 3 | Hostnames **decididos**: `app.myvita.pt` e `staging.myvita.pt`. Falta: quem cria os registos na zona Cloudflare e confirmar o modo "DNS only" (recomendado: sem proxy, a app fica fora da Cloudflare e o Let's Encrypt HTTP-01 funciona no host) | Dono do domínio | B |
 | 4 | Orçamento mensal e quem o aprova | Aprovador | B |
 | 5 | Destino de backup independente (opção A ou B) e custódios da chave age, com escolha clássica ou PQ (F12) | Operador + DPO | D |
 | 6 | Quem recebe alertas e por que canal (email/webhook) | Entidade operadora (D7) | D |
