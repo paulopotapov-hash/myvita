@@ -15,3 +15,7 @@ Bloqueios: app não está na Cloudflare, conforme responsável; host, fornecedor
 Validação: mypy sem erros nos 97 ficheiros. Teste clinicless isolado passou. Primeira execução de regressão foi invalidada por sobreposição acidental de dois processos na mesma base de fixtures (68 passaram, 1 erro SQL de setup); repetida sequencialmente antes do commit. Resultados finais registados abaixo.
 
 Resultado final sequencial: **70 passaram em 21,49 s** (account_lifecycle, audit_siem_export, authorization_p4_1). Ruff padrão e git diff --check passaram.
+
+## Candidate triage completed (17/12/2026)
+
+Reviewed all 150 detect-secrets candidates across 72 tracked files against baseline 6a3508a. Classification and sanitized justification for every finding: [SECRET_SCAN_TRIAGE_20261217.md](SECRET_SCAN_TRIAGE_20261217.md). No production secret confirmed; zero unclassified findings in that set. Fixtures/examples/constants/migration identifiers/scanner configuration explain these detections. No rotation or external operation performed. Full history, ignored files and deployed stores remain outside this scan. This update supersedes earlier statements that these 72 candidate files awaited triage. No application logic changed, so no additional suite run was necessary.

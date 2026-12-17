@@ -37,3 +37,7 @@ App: Python 3.13, requirements existentes, PostgreSQL local novo cujo nome termi
 Website: npm ci, npm test, npm run check, npm run lint, npm run build e npm run test:e2e; Playwright Chromium exigido pelo lockfile. Não reutilizar segredos de produção. Logs brutos locais em /tmp foram mantidos fora do Git e não contêm pacientes reais; documentação só resume evidência sanitizada.
 
 Regressão final após todas as alterações backend de autenticação/logging/SIEM: **103 passaram em 21,21 s** (auth_integration, auth_regression_phase3, phase1_security, audit_siem_export). A suite completa de 512 refere-se ao baseline, não é somada aos 103.
+
+## Candidate triage completed (17/12/2026)
+
+Reviewed all 150 detect-secrets candidates across 72 tracked files against baseline 6a3508a. Classification and sanitized justification for every finding: [SECRET_SCAN_TRIAGE_20261217.md](SECRET_SCAN_TRIAGE_20261217.md). No production secret confirmed; zero unclassified findings in that set. Fixtures/examples/constants/migration identifiers/scanner configuration explain these detections. No rotation or external operation performed. Full history, ignored files and deployed stores remain outside this scan. This update supersedes earlier statements that these 72 candidate files awaited triage. No application logic changed, so no additional suite run was necessary.
