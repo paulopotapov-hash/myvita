@@ -39,3 +39,5 @@ Docker e age/age-keygen foram desbloqueados. O drill `scripts/test_offsite_recov
 Regressão completa do código candidato nesta continuação: **519 passaram em 160,32 s**, 3 avisos de depreciação, sem skips, incluindo privilégios BD obrigatórios. Ruff e mypy (97 ficheiros) passaram. Base local nova e exclusivamente fictícia; reprodução e limites em [SECURITY_TEST_RESULTS.md](SECURITY_TEST_RESULTS.md). Não prova configuração de staging/produção.
 
 Passagem detalhada para outro executor: [CONCEPTUALIZACAO_PROMPT_DEPLOYMENT_APP_20261217.md](CONCEPTUALIZACAO_PROMPT_DEPLOYMENT_APP_20261217.md).
+
+Proposta de staging/produção (Tarefa A), auditoria dos scripts de deployment e inputs em falta: [DEPLOYMENT_PROPOSAL_20261217.md](DEPLOYMENT_PROPOSAL_20261217.md). É uma proposta: sem contratação, publicação nem acesso remoto.
