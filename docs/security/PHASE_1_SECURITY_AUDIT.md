@@ -1,3 +1,5 @@
+> Estado mais recente: equipas concluídas localmente; triagem de candidatos e restauro nativo local documentados em SECRET_SCAN_TRIAGE_20261217.md e LOCAL_RECOVERY_VALIDATION_20261217.md. Bloqueios de infraestrutura/contas/decisões do responsável permanecem.
+
 # Fase 1 — auditoria e entrega técnica
 
 Verificação: 17/12/2026. Apenas segurança e privacidade. Não foi efetuado deployment, migração de produção, alteração DNS/WAF ou ativação de analytics. As cópias intake-2026-12-17 são arquivo histórico do checkout vazio, não o estado atual.
@@ -33,11 +35,11 @@ Não há vulnerabilidades críticas confirmadas. Os alertas altos das dependênc
 |1.2|Parcialmente implementado|Suite local cobre assinatura/expiração/revogação/logout/CSRF/MFA/rate limit; TLS/cookies/recuperação real por validar|
 |1.3|Parcialmente implementado|Matriz e testes multi-clínica/paciente, profissionais e documentos; validar permissões da BD/ficheiros em ambiente real|
 |1.4|Implementado, aguarda validação|API clínica no-store e API website private/no-store; CDN privada e comportamento pós-logout real pendentes|
-|1.5|Parcialmente implementado|Scanners, correções e regressão local; revisão de findings SAST/segredos e configuração real pendentes|
+|1.5|Parcialmente implementado|Scanners, correções e regressão local; triagem local SAST/segredos concluída; história completa e configuração real pendentes|
 |1.6|Bloqueado por falta de acesso|Zona Cloudflare Free ativa; TLS/DNS/rulesets/WAF/bots retornam 403|
 |1.7|Aguarda aprovação|Inventários/DPIA/runbooks existentes; retenção e base legal exigem responsável competente; sem purge arbitrário|
 |1.8|Aguarda aprovação|Sem GA4/GTM na pesquisa e sem tráfego de tracking na amostra; não utilização formal pedida ao responsável|
-|1.9|Parcialmente implementado|Testes de scripts DB/documentos passaram; restauro real isolado Docker e offsite pendentes|
+|1.9|Parcialmente implementado|Testes de scripts DB/documentos e restauro nativo fictício passaram; drill Docker/offsite pendente|
 |1.10|Parcialmente implementado|Builds e regressão local executados; staging, review de release, aprovação deployment e smoke pós-publicação pendentes|
 
 ## Bloqueios e decisões necessárias
