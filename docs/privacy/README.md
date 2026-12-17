@@ -38,3 +38,5 @@ Demonstrated: CI with Ruff, `mypy`, pytest, migrations up/down/up, frontend type
 ## What engineering cannot approve
 
 See the human approval gates at the end of [COMPLIANCE_MATRIX.md](COMPLIANCE_MATRIX.md).
+
+Dossier de decisões para esta Fase 1: [PHASE_1_DECISION_RECORD_20261217.md](PHASE_1_DECISION_RECORD_20261217.md). Sem aprovações ou prazos inferidos.

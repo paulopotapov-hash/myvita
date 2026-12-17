@@ -1,3 +1,5 @@
+> Atualização operacional local (17/12/2026): Docker e age/age-keygen desbloqueados; recuperação cifrada BD/documentos via S3 local e ensaio TLS de produção passaram. Detalhes e limites em [LOCAL_OPERATIONAL_VALIDATION_20261217.md](LOCAL_OPERATIONAL_VALIDATION_20261217.md). Não substitui staging/offsite remoto ou decisões clínicas/jurídicas.
+
 # App clínica — candidato e condições da primeira publicação
 
 17/12/2026. Apenas Fase 1, sem website/GA4/SEO. O responsável confirmou nesta sessão: **a app ainda não foi publicada**. Não existe uma release publicada identificada para validar ou reverter. Fornecedor, hostname, regiões, staging e acessos continuam por definir. A app não está alojada na Cloudflare.

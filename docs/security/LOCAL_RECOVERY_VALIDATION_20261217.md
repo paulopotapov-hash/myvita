@@ -1,3 +1,5 @@
+> Atualização operacional local (17/12/2026): Docker e age/age-keygen desbloqueados; recuperação cifrada BD/documentos via S3 local e ensaio TLS de produção passaram. Detalhes e limites em [LOCAL_OPERATIONAL_VALIDATION_20261217.md](LOCAL_OPERATIONAL_VALIDATION_20261217.md). Não substitui staging/offsite remoto ou decisões clínicas/jurídicas.
+
 # Backup e restauro local com dados fictícios
 
 17/12/2026. Foi executado o script real scripts/backup_db.sh sobre myvita_phase1_20261217_test, base exclusiva criada nesta sessão com fixtures, via socket PostgreSQL local. O arquivo custom pg_dump e checksum foram criados numa pasta temporária com permissões privadas. A nova base myvita_phase1_restore_20261217_test foi criada com createdb, que falharia se já existisse; nenhuma base existente foi substituída.
