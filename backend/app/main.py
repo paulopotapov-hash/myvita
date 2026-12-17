@@ -82,6 +82,12 @@ async def _rate_limit_exceeded_with_audit(request: Request, exc: Exception) -> R
     return _rate_limit_exceeded_handler(request, exc)  # type: ignore[arg-type]
 
 
+def _log_path(request: Request) -> str:
+    # Route templates preserve diagnostic value without patient/resource IDs.
+    route = request.scope.get("route")
+    return getattr(route, "path", None) or "<unmatched>"
+
+
 async def _database_error_handler(request: Request, exc: Exception) -> Response:
     db_errors_total.inc()
     # Safe fields only: exception TYPE, not str(exc) — SQLAlchemy exception
@@ -90,7 +96,7 @@ async def _database_error_handler(request: Request, exc: Exception) -> Response:
     # lets an operator correlate this with the DB server's own logs.
     logger.error(
         "database_error path=%s method=%s exception_type=%s",
-        request.url.path,
+        _log_path(request),
         request.method,
         type(exc).__name__,
     )
@@ -105,7 +111,7 @@ async def _unhandled_exception_handler(request: Request, exc: Exception) -> Resp
     log = logger.exception if settings.DEBUG else logger.error
     log(
         "unhandled_exception path=%s method=%s exception_type=%s",
-        request.url.path,
+        _log_path(request),
         request.method,
         type(exc).__name__,
     )
@@ -218,7 +224,7 @@ async def observability(request: Request, call_next: Callable[[Request], Awaitab
         logger.info(
             "request_completed method=%s path=%s status_code=%s duration_ms=%.1f",
             method,
-            request.url.path,
+            _log_path(request),
             response.status_code,
             duration_ms,
         )

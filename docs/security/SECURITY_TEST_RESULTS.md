@@ -1,0 +1,39 @@
+# Resultados e evidências — Fase 1
+
+Data: 17/12/2026. Apenas fixtures fictícias. Sem envios de formulários reais, endpoints clínicos de produção, cópia de pacientes ou exposição de segredos.
+
+|Verificação|Resultado|Limite|
+|---|---|---|
+|Backend suite completa baseline ddded8c|512 passaram, 3 warnings, 170,09 s|Antes das correções de SIEM/logging; regressão específica posterior abaixo|
+|Backend SIEM após correção|34 passaram em 14,93 s|Inclui cinco tipos de redirect bloqueados|
+|Backend logs após correção|18 passaram em 0,88 s|Template real pode ser só sufixo da rota devido a routers incluídos; não usa IDs|
+|Backend Ruff|Passou|Lint padrão|
+|Backend mypy|97 ficheiros sem erros|Após anotar NoRedirect|
+|Frontend app após dependências|36 ficheiros, 234 testes passaram; tipos/build/lint passaram|Build avisa chunk >500 kB; sem alteração de performance fora de âmbito|
+|App browser após dependências|175 passaram em 1,5 min|Ambiente local HTTP com cookies Secure false só no teste; produção continua exigir Secure|
+|Website final|40 unitários; tipos 53 ficheiros sem erros/avisos; lint/build passaram|Build repetido pelo E2E|
+|Website browser final|104 passaram, 1 ignorado, 20,9 s|Menu compacto não aplicável desktop; inclui regressão privacidade/API em três tamanhos|
+|App pip-audit runtime|34 dependências; zero vulnerabilidades conhecidas|Não certifica código/infraestrutura|
+|Website npm audit runtime final|Zero info/low/moderate/high/critical|Antes 4 entradas moderadas na cadeia css-what|
+|App npm audit runtime final|Zero info/low/moderate/high/critical|Antes 3 entradas altas em React Router/DOM e Zod|
+|Scripts backup DB e documentos|Ambas suites passaram|Mocks: não é restauro real|
+|Offsite/restore|Não concluído|age/age-keygen ausentes; Docker daemon indisponível|
+|SAST Ruff --select S|15 avisos antes da triagem|Inclui asserts, constantes de nomes PASSWORD e URL validada; não são 15 vulnerabilidades confirmadas. Rever junto à configuração de produção, sem silenciar globalmente|
+|detect-secrets app|Candidatos em 72 ficheiros|Muitos fixtures, exemplos, IDs de migração e nomes; scan não certifica ausência de segredos nem cobre história completa|
+|detect-secrets website|Candidatos em 2 ficheiros de testes|Fixtures de login/pedidos; sem segredo de produção confirmado|
+
+## Cloudflare e amostra pública
+GET /zones?name=myvita.pt 200: plano Free, zona ativa, não pausada. Leituras TLS/DNS/rulesets/firewall/bot recusadas com 403; ver CLOUDFLARE_CONFIGURATION.md. Não houve correlação WAF-evento nem confirmação de cache privada da app.
+
+Browser de produção: /, /contacto, /iniciar-sessao 200; só hostname myvita.pt observado. cf-cache-status DYNAMIC; páginas públicas cache-control public,max-age=0,must-revalidate; API /api/pedidos GET 200, no-store,DYNAMIC. CSP, nosniff e referrer-policy presentes; HSTS não observado, corrigido só no candidato local. Sem alteração de política de crawlers.
+
+## Execuções falhadas e correções de ambiente
+Python 3.14 não suporta wheel psycopg-binary fixada: usou-se Python 3.13 em venv local, sem mexer nos requirements. Primeira execução backend sem JWT e depois Secure sobre HTTP falhou; corrigido apenas ambiente de testes conforme CI. Primeiro E2E app sem Chromium 1243 falhou; instalou-se a versão exigida pelo lockfile e repetiu-se (175 passaram). Chromium do website é versão distinta 1255. A interrupção anterior da suite completa foi prematura: na repetição verbose progrediu até aos 512 aprovados, sem prova de deadlock.
+
+Teste novo de logging primeiro esperava o prefixo completo; FastAPI devolve template de sufixo em router incluído. A expectativa foi corrigida para exigir placeholder e ausência do identificador/query/email, mantendo a propriedade de privacidade. Não foi relaxada autorização.
+
+## Reprodução
+App: Python 3.13, requirements existentes, PostgreSQL local novo cujo nome termina _test, JWT fictício, COOKIE_SECURE=false no processo de testes; usar pytest em backend. A suite reseta o schema de teste: nunca apontar a dados reais. E2E usa outra base nova e E2E_DATABASE_URL/E2E_PYTHON explícitos.
+Website: npm ci, npm test, npm run check, npm run lint, npm run build e npm run test:e2e; Playwright Chromium exigido pelo lockfile. Não reutilizar segredos de produção. Logs brutos locais em /tmp foram mantidos fora do Git e não contêm pacientes reais; documentação só resume evidência sanitizada.
+
+Regressão final após todas as alterações backend de autenticação/logging/SIEM: **103 passaram em 21,21 s** (auth_integration, auth_regression_phase3, phase1_security, audit_siem_export). A suite completa de 512 refere-se ao baseline, não é somada aos 103.

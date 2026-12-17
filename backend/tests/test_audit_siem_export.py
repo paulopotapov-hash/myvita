@@ -69,6 +69,8 @@ class _FakeSiem:
                     with fake.lock:
                         fake.received.append({"batch": json.loads(body), "path": self.path})
                 self.send_response(int(behaviour))
+                if int(behaviour) in {301, 302, 303, 307, 308}:
+                    self.send_header("Location", fake.url + "/redirected")
                 self.send_header("Content-Length", "0")
                 self.end_headers()
 
@@ -423,3 +425,13 @@ def test_export_script_exits_2_when_disabled(monkeypatch):
 
     monkeypatch.setattr(audit_export.settings, "SIEM_ENABLED", False)
     assert export_audit_siem.main([]) == 2
+
+
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+def test_sink_rejects_redirects_without_forwarding_credentials(siem, status):
+    siem.plan = [status, 200]
+    with pytest.raises(SiemExportError, match=str(status)):
+        HttpJsonAuditSink(siem.url, "synthetic-key", 2).send([{"id": "synthetic"}])
+    assert len(siem.headers) == 1
+    assert siem.plan == [200]
+    assert siem.events == []

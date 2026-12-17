@@ -109,6 +109,15 @@ class AuditSink(Protocol):
         """Deliver one batch. Must raise SiemExportError on any non-acceptance."""
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never forward audit payloads or credentials to a redirect target."""
+
+    def redirect_request(
+        self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str
+    ) -> None:
+        return None
+
+
 class HttpJsonAuditSink:
     """POSTs each batch as a JSON array. Authenticates with `Authorization: Bearer <key>` when a key is set."""
 
@@ -130,7 +139,7 @@ class HttpJsonAuditSink:
             # Bandit B310 is suppressed on the next line on purpose: the URL was checked in __init__ by
             # siem_endpoint_problem (https, or http to loopback only), so urllib's file:/ftp:/custom
             # schemes can never be reached here. Covered by test_sink_only_accepts_https_or_loopback_http.
-            with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:  # noqa: S310  # nosec B310
+            with urllib.request.build_opener(_NoRedirect()).open(request, timeout=self.timeout_seconds) as response:  # noqa: S310  # nosec B310
                 status = int(response.status)
         except urllib.error.HTTPError as exc:
             # Never include the response body: it may echo our request (and the key is a header, not a body).

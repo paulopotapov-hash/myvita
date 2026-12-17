@@ -238,3 +238,17 @@ def test_untrusted_peer_forwarded_for_header_is_ignored():
 
     # Untrusted peer's own address wins — the spoofed XFF is never used.
     assert get_client_ip(_Req()) == "8.8.8.8"
+
+
+def test_operational_logs_use_route_templates_not_resource_ids(client, caplog):
+    import logging
+    import uuid
+
+    identifier = str(uuid.uuid4())
+    with caplog.at_level(logging.INFO, logger="myvita.request"):
+        client.get(f"/api/v1/patients/{identifier}?email=synthetic@example.test")
+        client.get("/unmatched/synthetic-person@example.test")
+    messages = [row.getMessage() for row in caplog.records if row.name == "myvita.request"]
+    assert messages
+    assert any("{patient_id}" in message for message in messages)
+    assert all(identifier not in message and "@example.test" not in message for message in messages)
