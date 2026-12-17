@@ -12,11 +12,11 @@ Status vocabulary: **IMPLEMENTED** (code and a test or reproducible evidence exi
 | Default-deny and CSRF | Auth on every non-public route; CSRF on all unsafe methods | `get_current_user` | `test_every_non_public_route_rejects_anonymous_callers`, `test_every_state_changing_route_enforces_csrf_for_authenticated_callers` | Engineering | **IMPLEMENTED** |
 | Credential protection | Argon2id, HttpOnly session, HMAC-bound CSRF, 30-min sessions, `token_epoch` | `core/security.py` | Auth/session tests in Phase 1 and existing suites | Engineering | **IMPLEMENTED** |
 | Disabled accounts lose access (JML) | Deactivation bumps epoch | staff/patient services | `test_inactive_user_cannot_log_in_and_live_session_is_revoked`, `test_privilege_changes_bump_token_epoch_and_revoke_sessions` | Engineering | **IMPLEMENTED** |
-| MFA for privileged users (R3, R4) | None | Phase 2 not implemented (`docs/p6-mfa-password-recovery.md`) | n/a | Engineering | **NOT IMPLEMENTED** (blocker for real data) |
-| Password recovery (JML) | None | n/a | n/a | Engineering | **NOT IMPLEMENTED** |
+| MFA for privileged users (R3, R4) | Mandatory staff/admin TOTP in production configuration | [Account lifecycle](../security/account-lifecycle.md) | tests/test_mfa.py | Engineering + operator | **IMPLEMENTED** locally; operational validation **EXTERNAL DEPENDENCY** |
+| Password recovery (JML) | Admin-mediated single-use reset; clinic-admin operator tool | [Account lifecycle](../security/account-lifecycle.md) | tests/test_account_lifecycle.py | Engineering + clinic/operator | **IMPLEMENTED** locally; identity verification/delivery **EXTERNAL DEPENDENCY** |
 | Audit trail (Art. 5(2), 32) | `record_audit_event`, independent transaction | `core/audit.py` | `test_security_and_clinical_events_are_audited_with_correct_context` | Engineering | **IMPLEMENTED** |
 | No secrets or clinical text in audit (R13) | Identifier-only metadata rule | `models/audit_log.py` | `test_audit_trail_contains_no_secrets_or_clinical_content` | Engineering | **IMPLEMENTED** |
-| Audit immutability and fail-closed policy (R13) | None at DB level | Append-only by convention | n/a | Security / privacy | **NEEDS HUMAN DECISION** |
+| Audit immutability and fail-closed policy (R13) | Runtime-role privileges and append-only triggers | app/db_provisioning.py and migrations | tests/test_db_privileges.py | Security / privacy | DB protection **IMPLEMENTED** locally; deployed privileges **EXTERNAL DEPENDENCY**; fail-closed policy **NEEDS HUMAN DECISION** |
 | No sensitive data in logs (R15, Art. 5(1)(c)) | Attempted email and query strings not logged; uvicorn access log disabled | `5d49174` | `test_failed_login_application_logs_do_not_contain_the_attempted_email`, `test_request_logs_never_contain_query_strings_such_as_patient_search_terms`, existing `test_no_secrets_in_logs_across_a_full_auth_flow`; manual log check on the dev stack | Engineering | **IMPLEMENTED** |
 | Platform client enumeration (R16) | Public clinic directory restricted | `clinics/router.py` | `test_clinic_directory_is_not_enumerable_without_public_registration` | Engineering | **IMPLEMENTED** |
 | Data minimisation in API (Art. 25) | Minimal list schemas; no hash/epoch exposure | schemas | `test_list_endpoints_return_only_the_minimum_fields` | Engineering | **IMPLEMENTED**; field-level business decisions **NEEDS HUMAN DECISION** |
@@ -24,7 +24,7 @@ Status vocabulary: **IMPLEMENTED** (code and a test or reproducible evidence exi
 | Operator and break-glass access (R6) | Policy proposed | [ACCESS_GOVERNANCE.md](ACCESS_GOVERNANCE.md) | Access review | Operator lead | **DOCUMENTED**; MFA and logging on infra **EXTERNAL DEPENDENCY** |
 | Encryption in transit | HTTPS enforced by config; TLS overlay | Config validation | Not verifiable without a host | Operator | **EXTERNAL DEPENDENCY** |
 | Encryption at rest | Host/volume/provider level | None evidenced | Provider evidence | Operator | **EXTERNAL DEPENDENCY** |
-| Backups and restore (Art. 32(1)(c)) | Daily dump, checksum, optional S3, isolated restore | `docs/operations.md` drill evidence | Local drill: restore validated, 24 h RPO supported | Operator | **IMPLEMENTED** locally; real destination **EXTERNAL DEPENDENCY** |
+| Backups and restore (Art. 32(1)(c)) | Daily dump, checksum, optional S3, isolated restore | `docs/operations.md` drill evidence | Synthetic local restore only; no operational RPO/RTO demonstrated | Operator | **IMPLEMENTED** locally; real destination **EXTERNAL DEPENDENCY** |
 | Environment separation | Compose + settings validation | [DATA_FLOW.md](DATA_FLOW.md) | Config validation; real infra check pending | Operator | **IMPLEMENTED** in config; **EXTERNAL DEPENDENCY** to verify |
 | Retention and deletion (Art. 5(1)(e)) | Not enforced; design written | [RETENTION_MATRIX.md](RETENTION_MATRIX.md) | n/a | Controller | **NEEDS HUMAN DECISION** |
 | Data-subject rights (Arts. 12-22) | Procedure; self-access for patients | [DATA_SUBJECT_RIGHTS.md](DATA_SUBJECT_RIGHTS.md) | Dry run on synthetic data (to do) | Clinic + operator | **DOCUMENTED**; export tool pending decision |
@@ -41,7 +41,9 @@ Status vocabulary: **IMPLEMENTED** (code and a test or reproducible evidence exi
 | Medical-device boundary | Functional description | [README.md](README.md) | Reassess on any decision-support feature | Product / regulatory | **NEEDS HUMAN DECISION** if scope grows |
 | NIS2 applicability | Unknown operator/entity | [README.md](README.md) | Legal review | Legal | **NEEDS HUMAN DECISION** |
 
-## Technical results behind the IMPLEMENTED rows (this phase)
+## Historical technical results (baseline 5d49174)
+
+These counts predate the current candidate. Use [SECURITY_TEST_RESULTS.md](../security/SECURITY_TEST_RESULTS.md) for current revision-specific evidence; do not sum overlapping suites.
 
 Backend: 176 tests pass (171 before this phase plus 5 new privacy tests); Ruff and `mypy app` clean; migrations unchanged (no schema change in Phase 5); `pip-audit` clean at the last run. Frontend: unchanged in this phase. The dev stack was rebuilt and confirmed to emit no query strings in logs.
 
@@ -65,7 +67,7 @@ Backend: 176 tests pass (171 before this phase plus 5 new privacy tests); Ruff a
 
 ## Blocking technical items before real health data (not legal)
 
-1. MFA and password recovery for privileged and clinical users (Phase 2).
+1. Operational validation of existing MFA and recovery, including identity verification and secure delivery.
 2. Evidence of encryption at rest for database host and backups; a real, protected off-site backup.
 3. A human alert receiver and a restore timed on real infrastructure.
 4. Controlled operator access (named accounts, MFA, access logging).

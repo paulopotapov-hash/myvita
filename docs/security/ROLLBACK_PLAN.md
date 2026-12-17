@@ -1,3 +1,5 @@
+> Atualização da app clínica, 17/12/2026: o responsável confirmou que ainda não há publicação. O hostname/fornecedor/staging estão por definir. Estado e gates exclusivos da app em [APP_RELEASE_READINESS_20261217.md](APP_RELEASE_READINESS_20261217.md); referências ao website abaixo são históricas e pertencem a outra conversa.
+
 # Rollback — release candidata Fase 1
 
 Não há alterações publicadas ou migrações nesta intervenção. Antes de publicar, guardar commit/build anterior, configuração sanitizada de Pages e versão clínica realmente instalada. Website último deployment de produção observado f42ae92a / 9c0384d; não confundir com HEAD a051050 de documentação. Rollback de Pages reativa versão anterior, mas não reverte automaticamente segredos/recursos externos.

@@ -1,3 +1,5 @@
+> Atualização da app clínica, 17/12/2026: o responsável confirmou que ainda não há publicação. O hostname/fornecedor/staging estão por definir. Estado e gates exclusivos da app em [APP_RELEASE_READINESS_20261217.md](APP_RELEASE_READINESS_20261217.md); referências ao website abaixo são históricas e pertencem a outra conversa.
+
 > Estado mais recente: equipas concluídas localmente; triagem de candidatos e restauro nativo local documentados em SECRET_SCAN_TRIAGE_20261217.md e LOCAL_RECOVERY_VALIDATION_20261217.md. Bloqueios de infraestrutura/contas/decisões do responsável permanecem.
 
 # Fase 1 — auditoria e entrega técnica

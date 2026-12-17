@@ -43,4 +43,4 @@ Restores of production backups for disaster-recovery drills fall under this rule
 | Migrations | Alembic, one head, upgrade/downgrade checked in CI |
 | Dependency hygiene | Dependabot PRs present; `SECURITY-EXCEPTIONS.md` empty |
 | Secrets | Not in Git; production compose requires them at start |
-| Gaps | Mandatory review rule not evidenced; no container image scan; no automated staging deploy; no external penetration test; MFA/password recovery missing |
+| Gaps | Mandatory review rule not evidenced; no container image scan; no automated staging deploy; no external penetration test; operational MFA/recovery and identity-verification/delivery validation pending |

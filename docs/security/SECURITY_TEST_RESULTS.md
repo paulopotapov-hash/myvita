@@ -44,3 +44,13 @@ Reviewed all 150 detect-secrets candidates across 72 tracked files against basel
 
 ## Fecho das equipas e restauro local
 Triagem detect-secrets:150 candidatos/72 ficheiros, todos classificados, sem segredo de produção confirmado; detalhes em SECRET_SCAN_TRIAGE_20261217.md. Não cobre história completa/ignorados/configuração publicada. App commit1e260b8 substitui asserts por negação explícita; regressão70 passou, mypy97 sem erros, Ruff/diff check passaram. Backup_db.sh real e pg_restore em base fictícia nova passaram:26 tabelas,113 constraints,103 índices,4 entradas de triggers; detalhes e limites em LOCAL_RECOVERY_VALIDATION_20261217.md. Sem restauração em produção.
+
+## Continuação — regressão completa do candidato 48cfa5a
+
+17/12/2026: **519 testes backend passaram, 3 avisos de depreciação Starlette, em 160,32 s**, sobre o código candidato `48cfa5a59306276977d566a03479e674f48aeeef`. Esta execução inclui as correções finais de invariantes, SIEM e logging; substitui a lacuna de cobertura completa do candidato, sem somar os 512/103/70 anteriores. Nenhuma lógica foi alterada nesta continuação, apenas documentação.
+
+Base **nova**, criada com `createdb myvita_phase1_final_20261217_02_test` (sem substituição): PostgreSQL local via socket, exclusivamente fixtures fictícias. Execução sequencial a partir de `backend/`, Python `.venv313`, `ENVIRONMENT=development`, `TEST_DATABASE_URL=postgresql+psycopg:///myvita_phase1_final_20261217_02_test`, chave JWT fictícia, `COOKIE_SECURE=false` apenas no processo de testes, `MYVITA_REQUIRE_DB_PRIVILEGE_TESTS=1`, `python -m pytest -q`. Nenhum teste ignorado; testes de privilégios reais da BD incluídos. A base sintética foi mantida; nenhuma base existente foi restaurada ou apagada.
+
+Ruff passou; `mypy app` a partir de `backend/` passou nos 97 ficheiros. Uma invocação inicial de mypy a partir da raiz não carregou a configuração backend e reportou dois erros; a execução no diretório/configuração usados pelo CI passou, sem alteração de código ou supressões. `git diff --check` passou. Frontend/E2E/scanners não foram repetidos nesta continuação documental; os resultados anteriores conservam os seus limites.
+
+O responsável confirmou que a app ainda não foi publicada. Não foram efetuados testes de produção, deployment ou contactos externos. Docker daemon continua indisponível e age/age-keygen ausentes; recuperação cifrada/offsite permanece pendente. Ver [APP_RELEASE_READINESS_20261217.md](APP_RELEASE_READINESS_20261217.md).
