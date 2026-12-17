@@ -175,7 +175,13 @@ docker build -q -t "$backend_image" "${repo_root}/backend" >/dev/null
 myvita_owner="$(docker run --rm --entrypoint sh "$backend_image" -c 'echo "$(id -u myvita):$(id -g myvita)"')"
 # Test-only age key pair, generated inside the shipped image. Uploads only see
 # the public key (as in production); downloads mount the private key.
-docker run --rm --entrypoint age-keygen "$backup_image" > "${work}/age.key" 2>/dev/null
+# age >= 1.4 (current Alpine package) defaults to post-quantum keys, which the
+# shipped upload validator does not accept (classic X25519 only; see
+# docs/p7-hetzner-pilot-host.md step 6). The fixture asks for a classic key
+# explicitly when the flag exists; the validator itself is unchanged.
+docker run --rm --entrypoint sh "$backup_image" -c \
+    'if age-keygen --help 2>&1 | grep -q -- "-pq"; then exec age-keygen -pq=false; else exec age-keygen; fi' \
+    > "${work}/age.key" 2>/dev/null
 chmod 644 "${work}/age.key"
 age_recipient="$(awk '/^# public key: /{print $4}' "${work}/age.key")"
 [[ "$age_recipient" == age1* ]] || die "could not generate a test age key"
