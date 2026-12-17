@@ -122,7 +122,7 @@ Os acessos são dados por canal seguro ou cofre, nunca pelo chat.
 
 ## 6. Auditoria: problemas encontrados
 
-F1 foi corrigido a 17/12/2026 (ver nota a seguir à tabela). Os restantes continuam por corrigir ou por decidir.
+Estado a 17/12/2026 na secção 6.1, a seguir à tabela.
 
 | ID | Ficheiro | Problema | Impacto | Correção proposta |
 |---|---|---|---|---|
@@ -154,6 +154,42 @@ A primeira execução revelou também uma falha que o script antigo escondia. A 
 
 Não foram usados dados reais. O ambiente descartável foi removido.
 
+### 6.1 Estado das correções (17/12/2026)
+
+| ID | Estado | O que mudou | Prova |
+|---|---|---|---|
+| F1 | **Corrigido** | `staging_acceptance.mjs` com MFA, pending actions e equipa de cuidados | Local: `test_local_tls.sh` exit 0 |
+| F2 | **Mitigado, por provar** | O preflight avisa quando o endpoint é `*.your-objectstorage.com` (Hetzner) e `OFFSITE_S3_SSE≠none`; template e guia explicam `none` (o age já cifra) | Local: aviso testado. Upload real só na Tarefa D |
+| F3 | **Corrigido** | `production_preflight.sh -f <overlay>` e `myvita-compose preflight` validam os overlays TLS e registry efetivamente usados | Local: render com o overlay Let's Encrypt |
+| F4 | **Corrigido** | `--env-file` lido literalmente (nunca executado), exige 0600, com a mesma precedência do compose. Novos bloqueios: placeholders do offsite, registo público, host/CORS ≠ `PUBLIC_DOMAIN`, chave MFA inválida | Local: 12 casos (secção 6.2). O modo CI sem env file continua a passar |
+| F5 | **Corrigido (doc)** | O guia separa o ensaio local do drill remoto: `download_offsite_backup.sh` + `verify_restore.sh` num host novo | Execução só na Tarefa D |
+| F6 | **Corrigido** | `cloud-init` faz checkout de `<APPROVED_COMMIT_SHA>`; se falhar, `/opt/myvita` não é criado e fica registado `/var/log/myvita-bootstrap-FAILED`. O repositório é **público** | Local: simulação com SHA real e com placeholder |
+| F7 | **Por decidir** | Documentado: sudo nominal por operador e IPs de SSH só na Cloud Firewall. Não se puseram IPs no cloud-init, porque um erro bloquearia o SSH | — |
+| F8 | **Corrigido (doc)** | A aceitação dos termos Let's Encrypt é do operador e fica registada | — |
+| F9 | **Corrigido (doc)** | Região NBG1, planos e preços com data no guia Hetzner | — |
+| F10 | Sem mudança | O LUKS mantém-se necessário | — |
+| F11 | Sem mudança | Confirmar stock na consola | — |
+| F12 | **Por decidir, agora explícito** | O preflight recusa `age1pq1…` com explicação, valida cada recipient como o upload faz e indica `age-keygen -pq=false` como opção a decidir. A regex do upload não mudou | Local: chave PQ recusada, chave clássica aceite |
+
+Novo: `deploy/host/generate_env.sh <hostname> <ficheiro> [--no-offsite]` gera os segredos **no host**, cria o ficheiro em 0600, nunca sobrescreve e não imprime valores. Os dados do bucket e as chaves age ficam como placeholders. Assim nenhum segredo precisa de passar por chat ou portátil.
+
+### 6.2 Evidência local dos testes do preflight (dados fictícios)
+
+1. O gerador `--no-offsite` cria o ficheiro em 0600.
+2. Recusa sobrescrever.
+3. O preflight com o env de staging e o overlay TLS dá exit 0 (3 ficheiros compose).
+4. O gerador com offsite lista os 5 placeholders em falta.
+5. O preflight bloqueia esses placeholders.
+6. A chave age PQ é bloqueada.
+7. Uma chave clássica com o endpoint Hetzner dá exit 0, com aviso de SSE.
+8. Com `OFFSITE_S3_SSE=none` dá exit 0, sem aviso.
+9. Um env file em 0644 é bloqueado.
+10. Registo público é bloqueado.
+11. Host diferente de `ALLOWED_HOSTS` é bloqueado.
+12. Uma chave MFA inválida é bloqueada.
+
+Os valores CI do workflow continuam a passar com exit 0. `myvita-compose preflight` não foi executado: exige o volume montado num host real.
+
 ## 7. Sequência depois da aprovação (tarefas B–F, sem executar)
 
 - **B.** Projeto de staging, servidor, firewall, volume LUKS, DNS e certificado. Commit fixado. Seed fictício. Correções F1, F3, F4 e F6 ensaiadas primeiro no ensaio TLS local.
@@ -163,6 +199,29 @@ Não foram usados dados reais. O ambiente descartável foi removido.
 - **F.** Manifesto (commit, digests, migrações, configuração sanitizada) e ensaio de retirada. Só se publica com autorização explícita.
 
 Os objetivos atuais de RPO 24 h e RTO 4 h (`docs/operations.md`) são metas de engenharia, **não aceites**: [DECISÃO].
+
+## 7.1 Tarefa B (staging remoto): o que está pronto e o que bloqueia
+
+Pronto no repositório:
+- cloud-init fixado a um commit;
+- gerador de env no host;
+- preflight completo;
+- seed fictício;
+- aceitação com MFA;
+- smoke;
+- TLS Let's Encrypt;
+- hostnames decididos (`staging.myvita.pt`).
+
+Bloqueios, sem os quais o executor não deve criar nada:
+
+| Bloqueio | Responsável | Informação necessária | Próximo passo |
+|---|---|---|---|
+| Conta/projeto Hetzner de staging | Titular da conta | Referência do projeto (sem tokens); acesso por chave SSH do operador | O titular cria o projeto com 2FA e diz qual é |
+| Orçamento | Aprovador | Valor mensal aprovado (estimativa conhecida: €8,99/mês + volume) | Aprovação explícita |
+| Commit no GitHub | Paulo | Publicar o branch `codex/phase-1-security-20261217` (o repositório é **público**: os documentos de segurança ficam visíveis) ou fazer merge revisto | Decidir push/PR; depois fixar o SHA no cloud-init |
+| DNS `staging.myvita.pt` | Quem edita a zona Cloudflare | Registo A/AAAA DNS-only para o IP do servidor | Criar depois de o servidor existir |
+| Chave SSH do operador | Operador | Só a chave **pública** | Colar no cloud-init |
+| Email para o Let's Encrypt | Operador | Endereço institucional para avisos de expiração | Indicar ao correr `issue_certificate.sh` |
 
 ## 8. Inputs que faltam (sem segredos)
 
