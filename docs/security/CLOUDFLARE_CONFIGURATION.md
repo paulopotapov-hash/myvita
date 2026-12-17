@@ -9,3 +9,5 @@ Com acesso restrito à zona: exportar configuração sanitizada e verificar DNS/
 Amostra pública atual: GET /, /contacto, /iniciar-sessao 200; cf-cache-status DYNAMIC; GET /api/pedidos 200, no-store, DYNAMIC. Não prova bypass de toda a aplicação nem WAF correto. HSTS não observado nessa amostra: adicionado apenas ao código candidato. Nenhuma alteração externa realizada.
 
 Referências: https://developers.cloudflare.com/api/zones/methods/list/ e https://developers.cloudflare.com/pages/configuration/headers/ (consultadas em 17/12/2026).
+
+Atualização expressa do responsável: a app clínica não está na Cloudflare; hostname/alojamento continuam desconhecidos. Foi solicitado GA4 com consentimento apenas no website; integração candidata no checkout do website, desativada e sem propriedade confirmada. A aprovação de não utilização deixou de ser o caminho escolhido. Ver documentação GA4 atualizada.
