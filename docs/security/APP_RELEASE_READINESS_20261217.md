@@ -7,7 +7,7 @@
 ## Candidato concreto
 
 Checkout: `/Users/paulopotapov/.codex/worktrees/phase-1-security/myvita-app`.
-Branch: `codex/phase-1-security-20261217`; código candidato: `48cfa5a59306276977d566a03479e674f48aeeef`, base `ddded8c`. Continuação documental nesta sessão sem mudanças de lógica ou migrações. Git estava limpo antes de qualquer edição.
+Branch: `codex/phase-1-security-20261217`; último commit executável verificado: `5ab11f8a797362172d02a82920188d240281d9e4`, base `ddded8c`. A lógica backend é a de `48cfa5a`; a continuação acrescentou correção do proxy TLS e scripts de ensaio, sem migrações. Git estava limpo antes de qualquer edição.
 
 Delta executável face à base: lockfile frontend (React Router/Zod), bloqueio de redirects SIEM, minimização de logs, recusas explícitas em invariantes administrativas/SIEM/provisionamento. Ver `git diff ddded8c 48cfa5a -- backend frontend/package-lock.json`. Não foi criada imagem de release; digest, SBOM, CI da revisão final e manifesto de configuração sanitizado estão pendentes. Não há autorização de publicação.
 
@@ -34,6 +34,8 @@ Com dados reais, rollback de imagem não reverte automaticamente dados, configur
 
 ## Limites locais atuais
 
-Docker continua sem daemon acessível; `age` e `age-keygen` continuam ausentes na verificação desta sessão. O drill existente `scripts/test_offsite_recovery.sh` não foi executado. Não se iniciou serviço nem integração externa. O restauro local anterior no mesmo cluster não prova recuperação do fornecedor, cifragem/offsite, ACL/ownership, ficheiros ou RPO/RTO. A Fase 1 permanece aberta.
+Docker e age/age-keygen foram desbloqueados. O drill `scripts/test_offsite_recovery.sh` e o ensaio TLS local passaram; ver a evidência operacional ligada no início. Não existe staging ou offsite remoto validado. Não se iniciou serviço externo. O restauro local anterior no mesmo cluster não prova recuperação do fornecedor, cifragem/offsite, ACL/ownership, ficheiros ou RPO/RTO. A Fase 1 permanece aberta.
 
 Regressão completa do código candidato nesta continuação: **519 passaram em 160,32 s**, 3 avisos de depreciação, sem skips, incluindo privilégios BD obrigatórios. Ruff e mypy (97 ficheiros) passaram. Base local nova e exclusivamente fictícia; reprodução e limites em [SECURITY_TEST_RESULTS.md](SECURITY_TEST_RESULTS.md). Não prova configuração de staging/produção.
+
+Passagem detalhada para outro executor: [CONCEPTUALIZACAO_PROMPT_DEPLOYMENT_APP_20261217.md](CONCEPTUALIZACAO_PROMPT_DEPLOYMENT_APP_20261217.md).
