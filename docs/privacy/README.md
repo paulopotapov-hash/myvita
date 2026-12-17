@@ -2,7 +2,7 @@
 
 Status: **ENGINEERING DRAFT. LEGAL/DPO APPROVAL: PENDING.** This pack documents what the system actually does and proposes governance. It is not legal advice and it does not claim GDPR compliance. Every legal classification, legal basis, retention period and contract term is marked **[DECISION: controller/legal/DPO]**.
 
-Baseline: repository commit `5d49174` (branch `frontend-patient-separation`). No staging or production environment exists yet, so hosting, locations and subprocessors are **unknown** and are listed as open items, never assumed. Phase 2 (MFA, password recovery) is not implemented; documents say so where it matters.
+Technical status reviewed on 17/12/2026 against candidate `48cfa5a`. The owner confirmed in this session that the clinical app has not been published. Hosting, locations, staging and subprocessors remain unconfirmed; the clinical app is not hosted on Cloudflare. TOTP MFA, admin-mediated password recovery and database audit protection already exist; see [account lifecycle](../security/account-lifecycle.md). Delivery, identity verification and deployed controls still require operational validation. Older baseline results are historical; current evidence is in [SECURITY_TEST_RESULTS.md](../security/SECURITY_TEST_RESULTS.md).
 
 ## Contents
 
@@ -38,3 +38,5 @@ Demonstrated: CI with Ruff, `mypy`, pytest, migrations up/down/up, frontend type
 ## What engineering cannot approve
 
 See the human approval gates at the end of [COMPLIANCE_MATRIX.md](COMPLIANCE_MATRIX.md).
+
+Dossier de decisões para esta Fase 1: [PHASE_1_DECISION_RECORD_20261217.md](PHASE_1_DECISION_RECORD_20261217.md). Sem aprovações ou prazos inferidos.

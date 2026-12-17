@@ -60,7 +60,8 @@ class ProvisioningError(RuntimeError):
 
 def _quote_literal(connection: Connection, value: str) -> str:
     processor = String().literal_processor(dialect=connection.dialect)
-    assert processor is not None
+    if processor is None:
+        raise RuntimeError("Database dialect cannot safely quote literals.")
     return str(processor(value))
 
 

@@ -131,7 +131,7 @@ def login(
         return MfaChallengeResponse()
 
     set_session_cookie(response, user, mfa_verified=False)
-    logger.info("Login bem-sucedido: user_id=%s", user.id)
+    logger.info("Login bem-sucedido")
     _audit(request, AuditAction.LOGIN_SUCCESS, user=user, metadata={"mfa": False})
     return _public_user(db, user)
 
@@ -185,7 +185,7 @@ def logout(
     # token immediately even if it was copied/stolen before logout.
     user.token_epoch += 1
     db.commit()
-    logger.info("Logout: user_id=%s", user.id)
+    logger.info("Logout")
     _audit(request, AuditAction.LOGOUT, user=user)
     clear_session_cookie(response)
 

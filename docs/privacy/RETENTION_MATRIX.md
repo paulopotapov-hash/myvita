@@ -12,8 +12,8 @@
 | Consent records | Kept with revocation history | Controller/legal decision (evidence period) | Keep while they evidence a processing basis | FK `RESTRICT` to patient |
 | Notifications | Kept | Proposed: short (for example while unread or a fixed number of days) **[DECISION]** | Scheduled purge job once decided | Cascade-deleted with the user |
 | Invitations | Kept after accept/expiry (24 h default validity) | Proposed: purge expired rows after a short period **[DECISION]** | Purge job | Contains invitee email |
-| Authentication state | Stateless JWT, 30 min; revocation by `token_epoch`; nothing to retain | n/a | n/a | |
-| Audit logs (`audit_logs`) | Kept indefinitely; FKs `SET NULL` on user/clinic removal | **Controller/legal decision**; security view: at least the investigation window | Partition/archive then purge with a privileged role | Do not allow application code to delete them; see immutability gap |
+| Authentication state | JWT expiry and epoch revocation; persisted MFA enrolment, recovery-code hashes and reset-token digests also exist (DATA_INVENTORY.md) | Controller/legal decision for persisted security state | No scheduled purge; token expiry is not row deletion | |
+| Audit logs (`audit_logs`) | Kept indefinitely; FKs `SET NULL` on user/clinic removal | **Controller/legal decision**; security view: at least the investigation window | Partition/archive then purge with a privileged role | Do not allow application code to delete them; see tested DB controls in ACCESS_GOVERNANCE.md |
 | Operational logs | Docker `json-file` rotation 10 MB x 5 per service; proxy and backend stdout | Effective retention = rotation; no central store | Keep short; central logging requires a new review | Contains IP and path ids |
 | Metrics | Prometheus 15 days (`PROMETHEUS_RETENTION`) | 15 days | Automatic | No personal data |
 | Backups, local | `BACKUP_RETENTION_DAYS` default 14 | 14 days (default) | Automatic prune script | Pruning is age-based and runs only after a successful backup in the same job, so the fresh copy exists; run standalone it would delete everything older than the limit |
@@ -38,6 +38,8 @@ Recommended disposal model once policy exists (not implemented, deliberately):
 4. No mechanism is built until the controller approves the periods, to avoid destroying data that the law requires to be kept.
 
 ## Backups and deletion cycles
+
+The 14/30-day values are technical defaults, not approved retention periods or proof of actual provider expiry. Confirm versions, immutability and deployed schedules before promising deletion dates. No retention setting or record was changed in this review.
 
 Deleted or anonymised data persists in backups until those backups expire (14 days local, 30 days off-site by default). The privacy notice and any erasure response must say so. A restored backup would re-introduce data that was erased after the backup; the restore runbook must re-apply pending erasures before the restored system is used. Temporary restore databases must be isolated, protected and deleted after validation (the drill did this).
 

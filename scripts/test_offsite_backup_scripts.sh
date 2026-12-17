@@ -60,7 +60,12 @@ export AWS_ACCESS_KEY_ID=test-only AWS_SECRET_ACCESS_KEY=test-only
 command -v age >/dev/null && command -v age-keygen >/dev/null \
     || { echo "ERROR: age and age-keygen are required for these tests." >&2; exit 1; }
 identity="${test_root}/backup.key"; wrong_identity="${test_root}/wrong.key"
-age-keygen -o "$identity" 2>/dev/null; age-keygen -o "$wrong_identity" 2>/dev/null
+# age 1.4 defaults to PQ keys; the shipped backup image/validator uses
+# classic X25519 recipients. Older age versions have no -pq flag.
+keygen_args=()
+if age-keygen --help 2>&1 | grep -q -- '-pq'; then keygen_args=(-pq=false); fi
+age-keygen "${keygen_args[@]}" -o "$identity" 2>/dev/null
+age-keygen "${keygen_args[@]}" -o "$wrong_identity" 2>/dev/null
 OFFSITE_AGE_RECIPIENT="$(age-keygen -y "$identity")"
 export OFFSITE_AGE_RECIPIENT
 export OFFSITE_AGE_IDENTITY_FILE="$identity"

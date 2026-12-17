@@ -441,3 +441,18 @@ def _second_admin(client) -> str:
         db.add(other)
         db.commit()
         return str(other.id)
+
+
+def test_clinicless_admin_is_denied_before_any_account_query(client):
+    """Even a faulty/overridden identity dependency must not remove tenant scope."""
+    from types import SimpleNamespace
+
+    from app.main import app
+    from app.modules.users.router import _clinic_admin_only
+
+    app.dependency_overrides[_clinic_admin_only] = lambda: SimpleNamespace(clinic_id=None)
+    try:
+        response = client.get('/api/v1/users')
+        assert response.status_code == 403
+    finally:
+        app.dependency_overrides.pop(_clinic_admin_only, None)

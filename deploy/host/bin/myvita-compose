@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Single entry point for operating the MyVita production stack on the host.
 #   myvita-compose ps | logs -f backend | pull | up -d --no-build | stop proxy ...
+#   myvita-compose preflight   (scripts/production_preflight.sh with this host's env file and overlays)
 set -euo pipefail
 REPO_DIR="${MYVITA_REPO_DIR:-/opt/myvita}"
 ENV_FILE="${MYVITA_ENV_FILE:-/srv/myvita-data/config/.env.production}"
@@ -18,4 +19,10 @@ if [ "${MYVITA_USE_REGISTRY:-0}" = 1 ]; then
 fi
 
 cd "$REPO_DIR"
+# `myvita-compose preflight` validates exactly the env file and overlays deployed here.
+if [ "${1:-}" = preflight ]; then
+    overlays=(-f deploy/host/docker-compose.tls-letsencrypt.yml)
+    [ "${MYVITA_USE_REGISTRY:-0}" = 1 ] && overlays+=(-f docker-compose.registry.yml.example)
+    exec scripts/production_preflight.sh --env-file "$ENV_FILE" "${overlays[@]}"
+fi
 exec docker compose --env-file "$ENV_FILE" -p myvita "${files[@]}" "$@"

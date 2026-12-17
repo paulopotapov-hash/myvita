@@ -48,6 +48,12 @@ server {
         include /etc/nginx/proxy_params;
         proxy_set_header X-Forwarded-Proto https;
     }
+    # Match the HTTP proxy: metrics must not fall through to the SPA.
+    location = /metrics {
+        access_log off;
+        return 404;
+    }
+
     # Document uploads only: DOCUMENT_MAX_UPLOAD_BYTES (10 MiB) plus multipart
     # overhead, matching the backend's own body limit for this path. Every
     # other request keeps the 1m limit above. Raise both together.

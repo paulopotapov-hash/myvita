@@ -1,7 +1,7 @@
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy.orm import Session
 
 from app.core.audit import client_ip, record_audit_event
@@ -59,7 +59,8 @@ def list_accounts(
     db: Session = Depends(get_db),
     admin: User = Depends(_clinic_admin_only),
 ) -> list[AccountSummary]:
-    assert admin.clinic_id is not None
+    if admin.clinic_id is None:
+        raise HTTPException(status_code=403, detail="Sem permissões para aceder a este recurso.")
     views, total = service.list_accounts(db, admin.clinic_id, offset=(page - 1) * page_size, limit=page_size)
     response.headers["X-Total-Count"] = str(total)
     return [_summary(view) for view in views]
@@ -70,7 +71,8 @@ def list_accounts(
 def deactivate(
     user_id: uuid.UUID, request: Request, db: Session = Depends(get_db), admin: User = Depends(_clinic_admin_only)
 ) -> AccountSummary:
-    assert admin.clinic_id is not None
+    if admin.clinic_id is None:
+        raise HTTPException(status_code=403, detail="Sem permissões para aceder a este recurso.")
     target = service.deactivate(db, service.get_clinic_user(db, user_id, admin.clinic_id), admin)
     _audit(request, admin, AuditAction.USER_DISABLED, target)
     return _single(db, target)
@@ -81,7 +83,8 @@ def deactivate(
 def reactivate(
     user_id: uuid.UUID, request: Request, db: Session = Depends(get_db), admin: User = Depends(_clinic_admin_only)
 ) -> AccountSummary:
-    assert admin.clinic_id is not None
+    if admin.clinic_id is None:
+        raise HTTPException(status_code=403, detail="Sem permissões para aceder a este recurso.")
     target = service.reactivate(db, service.get_clinic_user(db, user_id, admin.clinic_id), admin)
     _audit(request, admin, AuditAction.USER_ENABLED, target)
     return _single(db, target)
@@ -92,7 +95,8 @@ def reactivate(
 def issue_password_reset(
     user_id: uuid.UUID, request: Request, db: Session = Depends(get_db), admin: User = Depends(_clinic_admin_only)
 ) -> PasswordResetIssued:
-    assert admin.clinic_id is not None
+    if admin.clinic_id is None:
+        raise HTTPException(status_code=403, detail="Sem permissões para aceder a este recurso.")
     target = service.get_clinic_user(db, user_id, admin.clinic_id)
     token, expires_at = service.issue_password_reset(db, target, admin)
     # The token is returned to the admin exactly once and never audited.
@@ -105,7 +109,8 @@ def issue_password_reset(
 def require_password_change(
     user_id: uuid.UUID, request: Request, db: Session = Depends(get_db), admin: User = Depends(_clinic_admin_only)
 ) -> AccountSummary:
-    assert admin.clinic_id is not None
+    if admin.clinic_id is None:
+        raise HTTPException(status_code=403, detail="Sem permissões para aceder a este recurso.")
     target = service.require_password_change(db, service.get_clinic_user(db, user_id, admin.clinic_id), admin)
     _audit(request, admin, AuditAction.PASSWORD_CHANGE_REQUIRED, target)
     return _single(db, target)
@@ -116,7 +121,8 @@ def require_password_change(
 def reset_mfa(
     user_id: uuid.UUID, request: Request, db: Session = Depends(get_db), admin: User = Depends(_clinic_admin_only)
 ) -> AccountSummary:
-    assert admin.clinic_id is not None
+    if admin.clinic_id is None:
+        raise HTTPException(status_code=403, detail="Sem permissões para aceder a este recurso.")
     target = service.reset_mfa(db, service.get_clinic_user(db, user_id, admin.clinic_id), admin)
     _audit(request, admin, AuditAction.MFA_RESET, target)
     return _single(db, target)
