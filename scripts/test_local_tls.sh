@@ -4,7 +4,7 @@
 set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
-for tool in docker openssl python3 curl jq; do command -v "$tool" >/dev/null; done
+for tool in docker openssl python3 curl jq node; do command -v "$tool" >/dev/null; done
 docker info >/dev/null
 umask 077
 work="$(mktemp -d "${TMPDIR:-/tmp}/myvita-tls.XXXXXX")"
@@ -121,11 +121,45 @@ mac = hmac.new(key, struct.pack('>Q', int(time.time()) // 30), hashlib.sha1).dig
 offset = mac[-1] & 15
 code = str((struct.unpack('>I', mac[offset:offset+4])[0] & 0x7fffffff) % 1000000).zfill(6)
 recovery = post('/auth/mfa/enable', dict(code=code))['recovery_codes'][0]
+# Hand the synthetic admin's TOTP seed to the acceptance run (0600 via umask, removed with $work).
+state = dict(version=1, accounts={'admin-a@staging.example': dict(totp_secret=seed, last_step=int(time.time()) // 30)})
+(Path(os.environ['REHEARSAL_WORK']) / 'mfa-state.json').write_text(json.dumps(state))
 env = dict(os.environ, SMOKE_BASE_URL=base, SMOKE_EMAIL='admin-a@staging.example',
            SMOKE_PASSWORD=password, SMOKE_EXPECTED_ROLE='clinic_admin', SMOKE_MFA_CODE=recovery)
 subprocess.run(['bash','scripts/production_smoke.sh'], env=env, check=True)
 print('PASS mandatory admin MFA gate, TOTP enrolment and recovery-code challenge over TLS')
 MFAPY
+# Staging acceptance over TLS with mandatory MFA: first run checks the account gates and
+# prepares the synthetic staff/admins (forced password change, TOTP enrolment); the second run
+# is the steady-state gate (password + TOTP for every staff/admin). MFA is never disabled.
+cat > "$work/resolve.mjs" <<'RESOLVE'
+import dns from 'node:dns'
+const target = process.env.REHEARSAL_HOST
+const lookup = dns.lookup
+dns.lookup = function (hostname, options, callback) {
+  if (typeof options === 'function') { callback = options; options = {} }
+  if (typeof options === 'number') options = { family: options }
+  if (hostname !== target) return lookup.call(this, hostname, options, callback)
+  process.nextTick(() => options?.all ? callback(null, [{ address: '127.0.0.1', family: 4 }]) : callback(null, '127.0.0.1', 4))
+}
+RESOLVE
+acceptance() {
+    REHEARSAL_HOST="$host" NODE_EXTRA_CA_CERTS="$work/fullchain.pem" BASE_URL="https://$host:$port" \
+        HTTP_BASE_URL="http://$host:18080" SEED_PASSWORD="$seed_password" \
+        node --import "$work/resolve.mjs" scripts/staging_acceptance.mjs
+}
+# Without the synthetic MFA state the run must stop as BLOCKED (exit 3), never pass.
+set +e
+STAGING_MFA_STATE_FILE= acceptance > "$work/acceptance-blocked.log" 2>&1
+blocked_rc=$?
+set -e
+[ "$blocked_rc" = 3 ] || { cat "$work/acceptance-blocked.log" >&2; echo "FAIL acceptance without MFA state exited $blocked_rc, expected 3" >&2; exit 1; }
+grep -q '^BLOCKED' "$work/acceptance-blocked.log"
+echo 'PASS staging acceptance reports BLOCKED without the synthetic MFA state'
+STAGING_MFA_STATE_FILE="$work/mfa-state.json" STAGING_ACCEPTANCE_PREPARE=yes acceptance
+echo 'PASS staging acceptance with account gates and synthetic MFA preparation'
+STAGING_MFA_STATE_FILE="$work/mfa-state.json" acceptance
+echo 'PASS staging acceptance steady state (password + TOTP for staff and admins)'
 # Force both supported protocol versions (no certificate-verification bypass).
 for version in 1.2 1.3; do
     # macOS curl may use SecureTransport without TLS 1.3; OpenSSL can pin both.

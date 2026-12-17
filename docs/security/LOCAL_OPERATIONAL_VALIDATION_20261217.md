@@ -35,3 +35,21 @@ Alojamento remoto ainda sem fornecedor/conta/região disponibilizados. Não cria
 Validação final do ensaio TLS: **exit 0**. Smoke passou para paciente e admin fictícios; admin teve gate MFA obrigatório, enrolamento TOTP e login por challenge com recovery code, sem sessão antes do fator. Cookies Secure/HttpOnly, scope/SameSite do challenge, logout/revogação, headers, health/readiness, frontend, ausência de schema JSON e `/metrics` 404 passaram. Handshakes TLS 1.2 e 1.3 verificaram hostname/certificado com OpenSSL; macOS curl/SecureTransport não permitiu forçar TLS 1.3 numa tentativa anterior, pelo que a medição de protocolos usa OpenSSL. Redirect HTTP e API `no-store` através do proxy passaram. Todos os recursos e segredos desse projeto descartável foram removidos ao terminar. Imagens de build e caches podem permanecer locais, sem dados de pacientes.
 
 O certificado é autoassinado, descartável e explicitamente confiado só pelo cliente do ensaio. Não demonstra certificado público, renovação, DNS, encriptação de disco, isolamento físico ou comportamento de cache do fornecedor/browser real. Não foi repetida a suite backend de 519 nem E2E frontend, porque as mudanças executáveis desta continuação se limitam ao proxy TLS e scripts de ensaio; o ensaio real usa as imagens construídas do candidato atual e valida a regra modificada.
+
+## Aceitação de staging com MFA obrigatório (17/12/2026)
+
+`scripts/staging_acceptance.mjs` era incompatível com o candidato:
+- os profissionais do seed ficavam em `password_change`, e o script parava com TypeError;
+- contas com MFA respondem 202 ao login;
+- sem associação à equipa de cuidados, a escrita clínica é recusada.
+
+O script passou a seguir o contrato de `account-lifecycle.md` sem desligar o MFA, e `test_local_tls.sh` corre-o em três modos.
+
+Resultado: **exit 0** em topologia de produção local, só com fixtures e loopback.
+- Sem estado MFA: BLOCKED, exit 3.
+- Preparação: 64/64, incluindo gates `password_change` e `mfa_setup`, troca forçada, enrolamento TOTP, desafio 202 sem sessão e cookie de desafio Secure/HttpOnly/SameSite=Strict com path limitado, associação clínica pelo admin e recusa sem associação.
+- Estado estável: 46/46.
+
+A primeira tentativa terminou com exit 1 (53/60): as escritas clínicas eram recusadas por falta de associação, e a correção foi associar pela API, sem alterar a autorização. Recursos descartáveis removidos; nenhum contentor ou volume do ensaio ficou ativo.
+
+Não prova staging remoto, DNS, certificado público nem o comportamento do browser real.
